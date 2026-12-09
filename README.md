@@ -4,12 +4,12 @@
 
 ![Scores over time for one target, with 95% confidence bands](docs/dashboard-target.png)
 
-> **Status:** phases 1–7 of 8 are built (core runner, scorers, statistics + CI gate, judge calibration, dashboard, online eval, data generation and red-teaming). Two sets of numbers are still missing because they need an `ANTHROPIC_API_KEY` (and, for calibration, 30+ of the owner's own ratings): [judge calibration](#judge-calibration) and [LLM-generated examples](#growing-a-dataset). The real case study and the PyPI release (phase 8) are not done yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
+> **Status:** all eight phases are built and tested (81+ tests, no real API calls in unit tests). Three sets of numbers are **not measured yet** because they need an `ANTHROPIC_API_KEY` (and, for calibration, 30+ of the owner's own ratings): the [real prompt case](#real-case-a-support-prompt-on-claude-haiku-55), [judge calibration](#judge-calibration) and [LLM-generated examples](#growing-a-dataset). They are marked *pending* below, never filled with example numbers. The package is ready for PyPI as `evalkit-ci` but not published yet; see [Roadmap](#roadmap).
 
 ## Quickstart
 
 ```bash
-git clone https://github.com/KristianMeier/evalkit && cd evalkit
+git clone https://github.com/KristianMeier/evalkit && cd evalkit       # or: pip install evalkit-ci (after the first release)
 uv sync
 uv run evalkit run examples/quickstart/eval.yaml --name baseline   # run, score, store in SQLite
 # ...change examples/quickstart/classifier.py...
@@ -21,6 +21,20 @@ uv run evalkit serve                                               # dashboard o
 ## Results
 
 All numbers below are **measured** by running the code in this repo (nothing is an illustrative example). Reproduce them with the commands in each section.
+
+### Real case: a support prompt on Claude Haiku 5.5
+
+**Pending: not run yet, no API key was available.** Everything is in place in [examples/support-prompt](examples/support-prompt):
+
+- 40 support questions, each with the help-center facts it should be answered from and the facts a good answer must mention (8 of them cannot be answered from the facts and should be sent to support);
+- five prompt versions: v1 bare question → v2 adds the facts → v3 "answer only from the facts, admit gaps" → v4 adds brevity and a next step → v5, a "token-saving" rewrite that drops the facts, i.e. a realistic regression;
+- scorers: facts mentioned, length, and an LLM judge ([support_quality.yaml](examples/rubrics/support_quality.yaml)) grading against the facts;
+- [`run_case.py`](examples/support-prompt/run_case.py) runs all five against `claude-haiku-5-5` and writes `RESULTS.md` with a CI on every number and paired comparisons between versions; the dashboard's target page shows the curve;
+- [`current.yaml`](examples/support-prompt/current.yaml) is the "production" prompt, and [eval-llm.yml](.github/workflows/eval-llm.yml) evaluates every PR that touches it, base vs head, once the repository secret `ANTHROPIC_API_KEY` is set (without it the job skips).
+
+| Version | quality [95% CI] | facts_mentioned [95% CI] | concise [95% CI] |
+|---|---|---|---|
+| v1 – v5 | pending | pending | pending |
 
 ### Regression caught in CI (demo PR)
 
@@ -297,6 +311,7 @@ What `evalkit` tries to do differently:
 - **`rep.items` in a template is `dict.items`.** Jinja resolves `rep.items` to the dict method before the key, so the page crashed with "builtin_function_or_method has no len()". The key is now `item_map`.
 - **"Rejected" counted examples nobody rejected.** The first generator report counted candidates beyond the requested number as rejections ("over the requested number"), which inflated the rejection count the README is supposed to report honestly. They are now reported separately as "unused".
 - **Perturbations rejected as their own duplicates.** Lower-casing or stripping punctuation produces an input that is identical to the seed *after normalisation*, so the duplicate filter threw away exactly the variants perturb mode exists to make. Perturb mode now only rejects identical strings.
+- **The docs build failed on README anchors.** The docs are generated from this README, and in-page links like `#judge-calibration` point nowhere once a section moves to its own page. `mkdocs build --strict` caught it; the sync script now rewrites those anchors, and CI fails if `docs/` is out of date.
 - **20 examples is too few.** The simulation shows a 20-example eval catches a 10-point drop only a few percent of the time. The quickstart dataset is fine for a demo, not for real decisions.
 - **Windows friction:** the default path length limit broke `jsonschema` inside a deeply nested folder, and the console code page could not print `→`. The CLI now writes UTF-8 when piped and replaces unprintable characters on a terminal.
 
@@ -311,6 +326,7 @@ What `evalkit` tries to do differently:
 - `compare` only uses examples present in both runs, and warns when datasets differ.
 - The LLM judge and pairwise judge are tested with a fake model only. Until the calibration above is filled in, there is no evidence that the judge agrees with a human on these rubrics.
 - SQLite only; Postgres is not implemented.
+- In the prompt case the judge is the same model as the system under test (Claude Haiku 5.5). Models tend to rate their own outputs favourably, so the absolute `quality` numbers are likely optimistic; differences between prompt versions are the more trustworthy signal. Calibrating the judge against human ratings (above) is how to find out.
 - Online scoring runs inside the dashboard process (FastAPI background tasks). There is no durable queue: traces that were queued when the server stopped stay `queued` until scored from their page. It is meant for a sample of traffic, not for high volume.
 - The OTLP receiver accepts traces only, not logs. Instrumentations that put message content in log events instead of span attributes are not read.
 
@@ -325,7 +341,7 @@ What `evalkit` tries to do differently:
 | 5 | Dashboard (`evalkit serve`) | done |
 | 6 | Online eval from OpenTelemetry traces | done |
 | 7 | Synthetic data and red-teaming | built; LLM-generation numbers pending (needs API key) |
-| 8 | Real case study and PyPI release | not started |
+| 8 | Real case study, docs, PyPI release | built; case results pending (API key), PyPI publish pending (owner's PyPI setup) |
 
 ## Development
 
@@ -333,6 +349,11 @@ What `evalkit` tries to do differently:
 uv sync
 uv run pytest                        # unit tests never call real LLM APIs
 uv run python examples/stats_check.py
+uv run python scripts/sync_docs.py && uv run --group docs mkdocs build --strict   # docs/ is generated from this README
 ```
+
+**Releasing:** bump `version` in `pyproject.toml`, then publish a GitHub release tagged `vX.Y.Z`. [release.yml](.github/workflows/release.yml) runs the tests, builds, smoke-tests the wheel, checks the tag matches the version and publishes `evalkit-ci` to PyPI with trusted publishing (no token). It needs a one-time pending trusted publisher on pypi.org (owner `KristianMeier`, repo `evalkit`, workflow `release.yml`, environment `pypi`).
+
+**Docs** use plain MkDocs 1.6 with the built-in theme. Material for MkDocs is in maintenance mode and MkDocs 2.0 is not compatible with it, so the config sticks to what MkDocs 1.6 (and Zensical, which reads `mkdocs.yml`) supports.
 
 MIT licensed.

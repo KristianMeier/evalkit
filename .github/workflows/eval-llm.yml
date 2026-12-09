@@ -1,0 +1,29 @@
+# Evaluates the production support prompt against Claude Haiku 5.5 on every PR that touches it.
+# Needs the repository secret ANTHROPIC_API_KEY; without it the job is skipped, not failed.
+name: eval-llm
+on:
+  pull_request:
+    paths: ["examples/support-prompt/**", "examples/rubrics/support_quality.yaml"]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - id: key
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: echo "present=$([ -n "$KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.key.outputs.present == 'false'
+        run: echo "::notice::ANTHROPIC_API_KEY secret not set; skipping the LLM eval."
+      - if: steps.key.outputs.present == 'true'
+        uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - if: steps.key.outputs.present == 'true'
+        uses: ./
+        with:
+          config: examples/support-prompt/current.yaml
+          evalkit-spec: ".[anthropic]"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

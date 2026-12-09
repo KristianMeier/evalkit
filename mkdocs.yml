@@ -1,0 +1,28 @@
+site_name: evalkit
+site_description: Test prompts, models and LLM systems against datasets, with a confidence interval on every number.
+repo_url: https://github.com/KristianMeier/evalkit
+edit_uri: blob/main/docs/
+theme:
+  name: readthedocs
+  navigation_depth: 3
+nav:
+  - Home: index.md
+  - Concepts and configuration: concepts.md
+  - Scorers: scorers.md
+  - Statistics and CI: statistics.md
+  - Dashboard: dashboard.md
+  - Online eval: online.md
+  - Judge calibration: calibration.md
+  - Generating data and red-teaming: generate.md
+  - Examples: examples.md
+  - Python API: python-api.md
+  - Comparison and limitations: honesty.md
+markdown_extensions:
+  - toc:
+      permalink: true
+  - tables
+  - fenced_code
+validation:
+  links:
+    not_found: warn
+    anchors: warn

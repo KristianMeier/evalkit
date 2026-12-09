@@ -1,0 +1,32 @@
+# Publishes evalkit-ci to PyPI when a GitHub release is published.
+# One-time setup on pypi.org (by the project owner): add a pending trusted publisher for
+# project "evalkit-ci", owner "KristianMeier", repository "evalkit", workflow "release.yml",
+# environment "pypi". No API token is stored anywhere.
+name: release
+on:
+  release:
+    types: [published]
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/evalkit-ci
+    permissions:
+      contents: read
+      id-token: write   # trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Tests must pass on the released commit
+        run: uv sync --locked && uv run pytest -q
+      - name: Build
+        run: uv build
+      - name: Smoke-test the wheel in a clean environment
+        run: uv run --isolated --no-project --with dist/*.whl evalkit --help
+      - name: Check the version matches the tag
+        run: |
+          version=$(uv run --isolated --no-project --with dist/*.whl python -c "import evalkit; print(evalkit.__version__)")
+          test "v$version" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != package v$version"; exit 1; }
+      - uses: pypa/gh-action-pypi-publish@release/v1

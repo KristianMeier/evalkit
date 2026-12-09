@@ -11,7 +11,12 @@ from evalkit.core.target import FunctionTarget, HTTPTarget, NonRetryableError, P
 from evalkit.scorers import Score, Scorer
 from evalkit.store.sqlite import SQLiteStore
 
-__version__ = "0.1.0"
+try:  # single source of truth: the version in pyproject.toml
+    from importlib.metadata import PackageNotFoundError, version as _pkg_version
+
+    __version__ = _pkg_version("evalkit-ci")
+except PackageNotFoundError:  # running from a source tree that is not installed
+    __version__ = "0.0.0+unknown"
 
 
 def evaluate(

@@ -1,0 +1,25 @@
+# Prompt v1: bare question
+name: support v1
+experiment: support-prompt
+dataset: questions.jsonl
+target:
+  type: prompt
+  name: support-prompt
+  provider: anthropic
+  model: claude-haiku-5-5
+  params: {max_tokens: 400}
+  template: |-
+    {{input.question}}
+scorers:
+  - type: custom
+    function: case_scorers.py:facts_mentioned
+  - type: custom
+    function: case_scorers.py:concise
+  - type: llm_judge
+    name: quality
+    rubric: ../rubrics/support_quality.yaml   # reference-free, grades against input.context
+    judges:
+      - {provider: anthropic, model: claude-haiku-5-5}
+runner:
+  concurrency: 4
+  max_retries: 4

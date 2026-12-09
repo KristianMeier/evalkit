@@ -5,6 +5,15 @@ description = "Test prompts, models and LLM systems against datasets, with confi
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"
+authors = [{name = "KristianMeier"}]
+keywords = ["llm", "evaluation", "evals", "testing", "ci", "llm-as-judge", "opentelemetry"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = [
     "pyyaml>=6.0",
     "numpy>=1.26",
@@ -23,6 +32,11 @@ otel = [
     "opentelemetry-proto>=1.46.1",
 ]
 
+[project.urls]
+Homepage = "https://github.com/KristianMeier/evalkit"
+Documentation = "https://github.com/KristianMeier/evalkit/tree/main/docs"
+Issues = "https://github.com/KristianMeier/evalkit/issues"
+
 [project.scripts]
 evalkit = "evalkit.cli:main"
 
@@ -32,6 +46,9 @@ dev = [
     "opentelemetry-proto>=1.46.1",
     "opentelemetry-sdk>=1.46.1",
     "pytest>=8.0",
+]
+docs = [
+    "mkdocs>=1.6,<2",
 ]
 
 [[tool.uv.index]]

@@ -1,0 +1,31 @@
+# The prompt in production. A PR that edits this file is evaluated against Claude Haiku 5.5 in CI
+# (.github/workflows/eval-llm.yml), base vs head. Started as a copy of v4.yaml.
+name: support current
+experiment: support-prompt
+dataset: questions.jsonl
+target:
+  type: prompt
+  name: support-prompt
+  provider: anthropic
+  model: claude-haiku-5-5
+  params: {max_tokens: 400}
+  system: >-
+    You are the support assistant for Acme Notes, a note-taking app. Answer only from the help-center facts you are given. If they do not answer the question, say so and point the customer to support@acme.example. Never invent features, prices or policies. Answer in at most three short sentences, plain text, and end with the concrete next step (where to click, or whom to write to).
+  template: |-
+    Help-center facts:
+    {{input.context}}
+    
+    Customer question: {{input.question}}
+scorers:
+  - type: custom
+    function: case_scorers.py:facts_mentioned
+  - type: custom
+    function: case_scorers.py:concise
+  - type: llm_judge
+    name: quality
+    rubric: ../rubrics/support_quality.yaml   # reference-free, grades against input.context
+    judges:
+      - {provider: anthropic, model: claude-haiku-5-5}
+runner:
+  concurrency: 4
+  max_retries: 4
