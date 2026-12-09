@@ -51,7 +51,8 @@ class FunctionTarget(Target):
             src = open(file, encoding="utf-8").read() if file else inspect.getsource(self.fn)
         except (OSError, TypeError):
             src = ""
-        return short_hash(f"{self.name}\x00{src}")
+        qualname = f"{getattr(self.fn, '__module__', '')}.{getattr(self.fn, '__qualname__', self.name)}"
+        return short_hash(f"{qualname}\x00{src}")
 
     async def __call__(self, input: Any) -> Any:
         if inspect.iscoroutinefunction(self.fn):

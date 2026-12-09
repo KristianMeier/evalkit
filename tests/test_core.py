@@ -46,9 +46,14 @@ def test_function_target_version_tracks_module(tmp_path):
     def f(x):
         return x
 
+    def g(x):
+        return x
+
     t = FunctionTarget(f)
     assert t.version == FunctionTarget(f).version
     assert FunctionTarget(f, version="pinned").version == "pinned"
+    # Two functions in the same file with the same display name must not share a cache entry
+    assert FunctionTarget(f, name="same").version != FunctionTarget(g, name="same").version
 
 
 def test_http_target():

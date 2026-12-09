@@ -1,37 +1,102 @@
 # evalkit
 
-`evalkit` tests prompts, models and whole LLM systems against versioned datasets and reports every score with a confidence interval, so you can tell a real improvement from noise.
+`evalkit` tests prompts, models and whole LLM systems against versioned datasets, puts a confidence interval on every number, and fails your CI only when a drop is statistically real.
 
-> Status: phase 1 (core) done. See [Roadmap](#roadmap).
+> **Status:** phases 1–3 of 8 are done (core runner, scorers, statistics + CI gate). The dashboard, judge calibration, online eval, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). There is no dashboard screenshot because there is no dashboard yet.
 
 ## Quickstart
 
 ```bash
 git clone https://github.com/KristianMeier/evalkit && cd evalkit
 uv sync
-cd examples/quickstart
-uv run evalkit run eval.yaml        # runs, scores, stores in .evalkit/evalkit.db
-uv run evalkit run eval.yaml        # second run: served from cache
-uv run evalkit list
+uv run evalkit run examples/quickstart/eval.yaml --name baseline   # run, score, store in SQLite
+# ...change examples/quickstart/classifier.py...
+uv run evalkit run examples/quickstart/eval.yaml --name candidate
+uv run evalkit compare baseline candidate                          # exit code 1 on a significant regression
 ```
 
-## Concepts
+## Results
 
-- **Dataset**: JSONL with `id`, `input`, optional `expected` and `metadata`. Versioned by a content hash.
+All numbers below are **measured** by running the code in this repo (nothing is an illustrative example). Reproduce them with the commands in each section.
+
+### Regression caught in CI (demo PR)
+
+A PR that "tidies up" the quickstart classifier by trimming its keyword lists to three per label looks harmless in review. `evalkit compare` on the 20-example ticket dataset:
+
+| Scorer | Baseline [95% CI] | PR [95% CI] | Difference [95% CI] | p | Verdict |
+|---|---|---|---|---|---|
+| exact | 0.900 [0.750, 1.000] | 0.550 [0.350, 0.750] | **−0.350 [−0.550, −0.150]** | 0.016 | REGRESSION, check fails |
+
+7 of 20 tickets went from correct to `other`. The [GitHub Action](action.yml) posts this table and the list of broken examples as a PR comment and fails the check. Demo PR: see [Pull requests](https://github.com/KristianMeier/evalkit/pulls?q=is%3Apr).
+
+### Are the statistics honest?
+
+[`examples/stats_check.py`](examples/stats_check.py) simulates 1000 evals per row (binary scores, per-example difficulty so the two runs are correlated, like real evals) and checks what `compare` reports:
+
+| Examples | 95% CI contains the true accuracy | False regression alarms (no real change) | 10-point drop (70% → 60%) caught |
+|---|---|---|---|
+| 20 | 94.2% | 0.2% | 3.0% |
+| 50 | 95.8% | 0.4% | 25.7% |
+| 200 | 96.2% | 1.5% | **89.5%** |
+
+How to read it: the 95% intervals cover the truth about 95% of the time, and `compare` almost never cries wolf. But **20 examples cannot detect a 10-point drop**; you need on the order of 200. The quickstart regression above was caught only because it was a 35-point drop.
+
+## How it works
+
+**Concepts**
+
+- **Dataset**: JSONL with `id`, `input`, optional `expected` and `metadata`, versioned by a content hash.
 - **Target**: what is tested. A Python function, an HTTP endpoint or a prompt + model.
 - **Scorer**: `(input, output, expected) -> score in [0, 1] + reason`.
 - **Run**: one target against one dataset with a set of scorers, stored in SQLite.
 - **Experiment**: a group of runs that are compared.
 
-## Runner
+**Runner**
 
 - Async with a concurrency cap (`runner.concurrency`).
 - Retries with exponential backoff and jitter (`max_retries`, `backoff_base`). Raise `NonRetryableError` to fail fast (HTTP 4xx does this).
-- Cache on `(target version, input)`. A Python target's version is a hash of its module file; a prompt target's is a hash of provider, model, system prompt, template and params. Errors are never cached. `--no-cache` turns it off.
-- Every example is saved as soon as it finishes. `evalkit run eval.yaml --resume` picks up the latest interrupted run with the same target and dataset; failed examples are retried.
-- A target failure scores 0 (the system failed). A scorer failure (e.g. judge API down) is stored as "not scored" and left out of the average, rather than silently counted as 0.
+- Cache on `(target version, input)`. A Python target's version is a hash of its function name and module file; a prompt target's is a hash of provider, model, system prompt, template and params. Errors are never cached. `--no-cache` turns it off.
+- Each example is saved as soon as it finishes. `evalkit run eval.yaml --resume` continues the latest interrupted run with the same target and dataset; failed examples are retried.
+- A target failure scores 0 (the system failed). A scorer failure (e.g. judge API down) is stored as "not scored" and left out of the average, not silently counted as 0.
 
-## Scorers
+**Statistics**
+
+- Every mean gets a 95% percentile-bootstrap CI.
+- `compare` pairs examples by id: difference of means with a bootstrap CI of the per-example differences, and a two-sided sign-flip permutation test (exact for up to 16 changed examples, Monte Carlo above that).
+- **Regression rule:** a scorer regresses when the candidate is lower, p < `--alpha` (0.05) and the drop is larger than `--threshold` (0.02 on the 0–1 scale). Exit code 1 if any scorer regresses, 2 on usage errors.
+
+**Config**
+
+```yaml
+name: tickets-baseline
+experiment: ticket-classifier
+dataset: tickets.jsonl
+target:
+  type: python                 # python | http | prompt
+  function: classifier.py:classify
+scorers:
+  - type: exact
+runner:
+  concurrency: 4
+  max_retries: 2
+```
+
+```yaml
+target:                        # a prompt + model
+  type: prompt
+  provider: anthropic          # anthropic | openai-compat | fake
+  model: claude-opus-5-5
+  template: "Classify this support ticket: {{input}}"
+---
+target:                        # an HTTP endpoint (e.g. a running service)
+  type: http
+  url: http://localhost:8000/answer
+  headers: {Authorization: "Bearer ${MY_API_KEY}"}
+  body: {question: "{{input}}"}
+  response_path: data.answer
+```
+
+### Scorers
 
 | YAML `type` | Class | Score |
 |---|---|---|
@@ -53,27 +118,20 @@ def short_enough(output):
     return len(output) < 280
 ```
 
-A rubric (see [examples/rubrics/correctness.yaml](examples/rubrics/correctness.yaml)):
-
-```yaml
-name: correctness
-criteria: Does the response answer the question correctly and completely?
-scale: [1, 5]           # or "binary"
-reference: optional     # required | optional | none
-```
+A rubric ([examples/rubrics/correctness.yaml](examples/rubrics/correctness.yaml)) and several judges:
 
 ```yaml
 scorers:
   - type: llm_judge
-    rubric: rubrics/correctness.yaml
+    rubric: rubrics/correctness.yaml     # name, criteria, scale [1, 5] or binary, reference: required|optional|none
     judges:
       - {provider: anthropic, model: claude-opus-5-5}
       - {provider: openai-compat, model: my-model, client: {base_url: "http://localhost:8080/v1"}}
 ```
 
-LLM providers: `anthropic` (official SDK, `pip install evalkit[anthropic]`), `openai-compat` (any chat-completions endpoint, e.g. a local gateway) and `fake` (for tests).
+LLM providers: `anthropic` (official SDK, `pip install "evalkit[anthropic]"`), `openai-compat` (any chat-completions endpoint, e.g. a local gateway) and `fake` (for tests). API keys come from `.env` (see [.env.example](.env.example)).
 
-## Python API
+### Python API
 
 ```python
 from evalkit import evaluate
@@ -83,24 +141,73 @@ result = evaluate(my_function, "data.jsonl", [ExactMatch()], name="baseline")
 print(result.values("exact"))
 ```
 
+### CI in other repositories
+
+```yaml
+# .github/workflows/eval.yml
+on: pull_request
+permissions: {contents: read, pull-requests: write}
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - uses: KristianMeier/evalkit@main
+        with:
+          config: evals/eval.yaml
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+The action runs the config on the PR's base commit and on the head, compares them, writes the report to the job summary and a PR comment, and fails on a significant regression.
+
+## Compared with existing tools
+
+Honest version: tools such as promptfoo, DeepEval, Inspect, OpenAI Evals, Ragas, Braintrust and LangSmith are far more mature, have many more integrations and scorers, and several have hosted UIs and team features. If you need breadth today, use one of them.
+
+What `evalkit` tries to do differently:
+
+- **The CI gate is a paired significance test, not a fixed score threshold.** A drop fails the build only if it is both statistically real (paired per example) and larger than a threshold, and the report lists exactly which examples broke.
+- **Every number has an interval**, including single-run summaries, and the stats are checked by simulation in the repo.
+- **Small and local:** one SQLite file, no server, no account. A Python function, HTTP endpoint or prompt is a target.
+- Planned: measured judge-vs-human agreement (Cohen's kappa) and turning production traces into test cases.
+
+## What went wrong
+
+- **A cache bug that would have hidden regressions.** The first version derived a Python target's version from the configured name plus the module file. Two functions in the same file under the same name (`classify` vs `classify_v2`) got the same version, so the second run was served the first run's cached outputs, and `compare` happily reported "no change". Found while building the demo; the function's qualified name is now part of the version, with a test.
+- **A wrong unit test.** I asserted that `3,14` is *not* within 0.01 of 3.14159. It is. The scorer was right and the test was wrong.
+- **20 examples is too few.** The simulation shows a 20-example eval catches a 10-point drop only a few percent of the time. The quickstart dataset is fine for a demo, not for real decisions.
+- **Windows friction:** the default path length limit broke `jsonschema` inside a deeply nested folder, and the console code page could not print `→`. The CLI now writes UTF-8 when piped and replaces unprintable characters on a terminal.
+
+## Known limitations
+
+- Phases 4–8 are not built: no dashboard, judge calibration, online eval, synthetic data/red-teaming or PyPI release. `pip install evalkit` does **not** install this project yet; install from git.
+- The Python target's version hashes the function's own module only. If behaviour depends on code in other modules, set `version:` in the config or the cache can return stale outputs.
+- Bootstrap percentile CIs are slightly too narrow for very small n, and collapse to a point when all scores are identical (shown as e.g. `[1.000, 1.000]`).
+- `compare` only uses examples present in both runs, and warns when datasets differ.
+- The LLM judge and pairwise judge are tested with a fake model only; nothing here has been measured against human ratings yet (that is phase 4).
+- SQLite only; Postgres is not implemented.
+
 ## Roadmap
 
 | Phase | Content | Status |
 |---|---|---|
 | 1 | Core: dataset, target, runner, cache, resume, CLI | done |
 | 2 | Scorers: deterministic, embedding, LLM judge, pairwise, custom | done |
-| 3 | Statistics, `evalkit compare`, CI regression gate, GitHub Action | |
-| 4 | Judge calibration against human ratings | |
-| 5 | Dashboard | |
-| 6 | Online eval from OpenTelemetry traces | |
-| 7 | Synthetic data and red-teaming | |
-| 8 | Real case study and PyPI release | |
+| 3 | Statistics, `evalkit compare`, CI regression gate, GitHub Action | done |
+| 4 | Judge calibration against human ratings | not started |
+| 5 | Dashboard | not started |
+| 6 | Online eval from OpenTelemetry traces | not started |
+| 7 | Synthetic data and red-teaming | not started |
+| 8 | Real case study and PyPI release | not started |
 
 ## Development
 
 ```bash
 uv sync
-uv run pytest
+uv run pytest                        # unit tests never call real LLM APIs
+uv run python examples/stats_check.py
 ```
 
-Unit tests never call real LLM APIs.
+MIT licensed.

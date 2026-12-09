@@ -104,7 +104,18 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _fix_console_encoding() -> None:
+    # Windows consoles default to a legacy code page; reports contain arrows, CIs etc.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _fix_console_encoding()
     load_dotenv(Path.cwd() / ".env")
     args = build_parser().parse_args(argv)
     return args.fn(args)

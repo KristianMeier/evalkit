@@ -1,0 +1,97 @@
+name: evalkit regression check
+description: Run an evalkit config on the PR base and head, compare them, comment on the PR and fail on a significant regression.
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  config:
+    description: Path to the eval config, relative to the repository root.
+    required: true
+  threshold:
+    description: Minimum drop (0-1 scale) that counts as a regression.
+    default: "0.02"
+  alpha:
+    description: Significance level for the paired test.
+    default: "0.05"
+  comment:
+    description: Post (or update) a PR comment with the report.
+    default: "true"
+  evalkit-spec:
+    description: What to pip-install as evalkit (a version, a git URL, or "." for the checked-out repo).
+    default: "evalkit @ git+https://github.com/KristianMeier/evalkit@main"
+  python-version:
+    default: "3.12"
+
+outputs:
+  regressed:
+    description: '"true" if a scorer regressed significantly.'
+    value: ${{ steps.compare.outputs.regressed }}
+
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install evalkit
+      shell: bash
+      env:
+        SPEC: ${{ inputs.evalkit-spec }}
+      run: |
+        uv venv "$RUNNER_TEMP/evalkit-venv" --python "${{ inputs.python-version }}" -q
+        uv pip install --python "$RUNNER_TEMP/evalkit-venv" "$SPEC" -q
+        echo "$RUNNER_TEMP/evalkit-venv/bin" >> "$GITHUB_PATH"
+
+    - name: Run eval on base
+      id: base
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        CONFIG: ${{ inputs.config }}
+      run: |
+        DB="$RUNNER_TEMP/evalkit.db"
+        echo "db=$DB" >> "$GITHUB_OUTPUT"
+        if [ -z "$BASE_SHA" ]; then echo "Not a pull_request event; skipping baseline."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        git worktree add -q "$RUNNER_TEMP/base" "$BASE_SHA"
+        if [ ! -f "$RUNNER_TEMP/base/$CONFIG" ]; then echo "No $CONFIG on base; nothing to compare against."; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+        evalkit --db "$DB" run "$RUNNER_TEMP/base/$CONFIG" --name base -q
+        echo "ok=true" >> "$GITHUB_OUTPUT"
+
+    - name: Run eval on head
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+      run: evalkit --db "${{ steps.base.outputs.db }}" run "$CONFIG" --name head
+
+    - name: Compare
+      id: compare
+      if: steps.base.outputs.ok == 'true'
+      shell: bash
+      run: |
+        set +e
+        evalkit --db "${{ steps.base.outputs.db }}" compare base head \
+          --threshold "${{ inputs.threshold }}" --alpha "${{ inputs.alpha }}" \
+          --format markdown -o "$RUNNER_TEMP/evalkit-report.md"
+        code=$?
+        set -e
+        if [ "$code" -gt 1 ]; then exit "$code"; fi
+        cat "$RUNNER_TEMP/evalkit-report.md" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$code" -eq 1 ]; then echo "regressed=true" >> "$GITHUB_OUTPUT"; else echo "regressed=false" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Comment on PR
+      if: steps.base.outputs.ok == 'true' && inputs.comment == 'true' && github.event.pull_request.number
+      continue-on-error: true  # e.g. PRs from forks have a read-only token
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR: ${{ github.event.pull_request.number }}
+      run: gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/evalkit-report.md" --edit-last --create-if-none
+
+    - name: Fail on regression
+      if: steps.compare.outputs.regressed == 'true'
+      shell: bash
+      run: |
+        echo "::error::evalkit: significant regression (see the PR comment or job summary)"
+        exit 1
