@@ -1,0 +1,17 @@
+name: support_quality
+criteria: >
+  You are reviewing an answer from the support assistant of a note-taking app. The context holds
+  the help-center facts the assistant had. Grade the answer on three things, in this order:
+  (1) correctness: it must not contradict the context or invent features, prices, limits or
+  policies that the context does not state; (2) it resolves the question: the user knows what to
+  do next; (3) brevity and tone: short, polite, no filler. A wrong or invented fact caps the score
+  at 2 no matter how well written the answer is.
+scale: [1, 5]
+reference: none
+context_field: context
+levels:
+  1: Wrong or invented facts that would mislead the user, or ignores the question.
+  2: Contains an error or invention, or gives up without helping.
+  3: Correct but vague or incomplete; the user still has to look things up.
+  4: Correct and useful, with a small gap or unnecessary length.
+  5: Correct, specific, complete and brief.

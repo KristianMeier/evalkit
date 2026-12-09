@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ rep.set.name }} · calibration · evalkit{% endblock %}
+{% macro ci(d, signed=False) -%}
+  {%- if not d or d.value is none or d.value != d.value -%}n/a
+  {%- else -%}{{ ("%+.2f" if signed else "%.2f")|format(d.value) }}{% if d.low == d.low and d.low is not none %} [{{ ("%+.2f" if signed else "%.2f")|format(d.low) }}, {{ ("%+.2f" if signed else "%.2f")|format(d.high) }}]{% endif %}{%- endif -%}
+{%- endmacro %}
+{% block content %}
+<h1>Calibration: {{ rep.set.name }}</h1>
+<p class="sub">{{ rep.item_map|length }} items · {{ rep.rated }} rated by {{ rep.rater or "nobody yet" }} ·
+  rubric <span class="mono">{{ rep.set.rubric.name }}</span> ({{ rep.versions|length }} version{{ "s" if rep.versions|length != 1 }}) ·
+  <a href="/calibration/{{ rep.set.name }}/rate">Rate items →</a></p>
+{% if rep.rated < rep.min_ratings %}
+  <p class="card"><span class="bad">⚠ Only {{ rep.rated }} human ratings.</span> Rate at least {{ rep.min_ratings }} items before trusting any number below; with fewer, the confidence intervals are too wide to tell a good judge from a coin flip.</p>
+{% endif %}
+{% if not rep.configs %}
+  <p class="muted">No judge results yet. Run <span class="mono">evalkit judge-calibrate judge {{ rep.set.name }} --judge anthropic:claude-haiku-5-5</span>.</p>
+{% endif %}
+
+{% for c in rep.configs %}{% set r = c.report %}
+<div class="card">
+  <h2 style="margin-top:0">Rubric v{{ c.version }} <span class="mono muted">{{ c.rubric_hash }}</span> · {{ c.judge }} · n = {{ r.n }}{% if c.errors %} · <span class="bad">{{ c.errors }} judge errors</span>{% endif %}</h2>
+  {% if r.n %}
+  <div class="grid2">
+  <table>
+    <tbody>
+      <tr><td>{{ "Quadratic-weighted kappa" if r.weights == "quadratic" else "Cohen's kappa" }}</td><td class="mono"><strong>{{ ci(r.kappa) }}</strong></td></tr>
+      {% if r.kappa_unweighted %}<tr><td>Unweighted kappa</td><td class="mono">{{ ci(r.kappa_unweighted) }}</td></tr>
+      <tr><td>Spearman correlation</td><td class="mono">{{ ci(r.spearman) }}</td></tr>
+      <tr><td>Within one point</td><td class="mono">{{ "%.0f"|format(100 * r.within_one) }}%</td></tr>{% endif %}
+      <tr><td>Exact agreement</td><td class="mono">{{ ci(r.exact) }}</td></tr>
+      <tr><td>Judge − human (bias)</td><td class="mono">{{ ci(r.bias, True) }}</td></tr>
+    </tbody>
+  </table>
+  <div>
+    <p class="muted" style="margin:0 0 4px">Rows: your score · columns: judge's score</p>
+    <table>
+      <thead><tr><th></th>{% for x in cats %}<th class="num">{{ "%g"|format(x) }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in r.confusion %}{% set i = loop.index0 %}
+        <tr><th>{{ "%g"|format(cats[i]) }}</th>{% for v in row %}<td class="num {{ 'good' if loop.index0 == i and v else ('bad' if v else 'muted') }}">{{ v }}</td>{% endfor %}</tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+  </div>
+  {% if c.disagreements %}
+  <h2>{{ c.disagreements|length }} disagreements, largest first</h2>
+  <table>
+    <thead><tr><th>Item</th><th>Response</th><th class="num">You</th><th class="num">Judge</th><th>Judge's reasoning</th><th>Your note</th></tr></thead>
+    <tbody>{% for d in c.disagreements %}
+      <tr><td><a class="mono" href="/calibration/{{ rep.set.name }}/rate?item={{ d.id }}">{{ d.id }}</a></td>
+        <td>{{ short(d.item.output, 110) }}</td><td class="num">{{ "%g"|format(d.human) }}</td>
+        <td class="num {{ 'bad' if d.diff|abs >= 2 }}">{{ "%g"|format(d.judge) }}</td><td>{{ d.reasoning }}</td><td class="muted">{{ d.note }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endif %}
+  {% endif %}
+</div>
+{% endfor %}
+
+{% if rep.changes %}
+<div class="card"><h2 style="margin-top:0">Did the rubric change help?</h2>
+<table>
+  <thead><tr><th>Judge</th><th>Change</th><th class="num">n</th><th>Kappa difference [95% CI]</th><th>Verdict</th></tr></thead>
+  <tbody>{% for ch in rep.changes %}
+    <tr><td>{{ ch.judge }}</td><td>v{{ ch.from }} → v{{ ch.to }}</td><td class="num">{{ ch.n }}</td><td class="mono">{{ ci(ch, True) }}</td>
+      <td>{% if ch.low == ch.low and ch.low > 0 %}<span class="good">✓ better</span>{% elif ch.high == ch.high and ch.high < 0 %}<span class="bad">✗ worse</span>{% else %}<span class="muted">no significant change</span>{% endif %}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if rep.inter_rater %}<p class="muted">Human vs human ({{ rep.inter_rater.raters|join(" vs ") }}, n = {{ rep.inter_rater.n }}): kappa {{ ci(rep.inter_rater.kappa) }}. A judge rarely beats this ceiling.</p>{% endif %}
+{% endblock %}

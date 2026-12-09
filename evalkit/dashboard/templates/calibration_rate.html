@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Rate · {{ s.name }} · evalkit{% endblock %}
+{% block content %}
+<p class="sub"><a href="/calibration/{{ s.name }}">← {{ s.name }}</a> · {{ done }} / {{ total }} rated{% if rater != "me" %} by {{ rater }}{% endif %}</p>
+<div style="height:4px;background:var(--grid);border-radius:2px;margin-bottom:16px"><div style="height:4px;width:{{ (100 * done / total) if total else 0 }}%;background:var(--series-1);border-radius:2px"></div></div>
+{% if not it %}
+  <h1>All {{ total }} items rated</h1>
+  <p>Now let the judge grade them and compare: <span class="mono">evalkit judge-calibrate judge {{ s.name }} --judge anthropic:claude-haiku-5-5</span>,
+  then open the <a href="/calibration/{{ s.name }}">report</a>.</p>
+{% else %}
+<h1>Item <span class="mono">{{ it.id }}</span>{% if current %} <span class="tag">your rating: {{ "%g"|format(current[0]) }}</span>{% endif %}</h1>
+<p class="sub">Grade the response with the rubric below. The judge's score is not shown here, so your rating stays independent.</p>
+<div class="grid2">
+  <div>
+    {% if it.input is mapping %}
+      {% for k, v in it.input.items() %}<div class="card"><h2 style="margin-top:0">{{ k|capitalize }}</h2><pre>{{ to_text(v) }}</pre></div>{% endfor %}
+    {% else %}<div class="card"><h2 style="margin-top:0">Input</h2><pre>{{ to_text(it.input) }}</pre></div>{% endif %}
+    {% if it.expected is not none and rubric.reference != "none" %}<div class="card"><h2 style="margin-top:0">Reference</h2><pre>{{ to_text(it.expected) }}</pre></div>{% endif %}
+    <div class="card"><h2 style="margin-top:0">Response to grade</h2><pre>{{ pretty(it.output) }}</pre></div>
+  </div>
+  <div>
+    <div class="card"><h2 style="margin-top:0">Rubric: {{ rubric.name }}</h2><p style="white-space:pre-wrap;margin:0">{{ rubric.criteria }}</p></div>
+    <form class="card" method="post" action="/calibration/{{ s.name }}/rate/{{ it.id }}" id="rate">
+      <input type="hidden" name="rater" value="{{ rater }}">
+      <h2 style="margin-top:0">Your score</h2>
+      {% for c in cats %}
+        <button type="submit" name="raw" value="{{ '%g'|format(c) }}" data-key="{{ loop.index }}"
+          style="display:block;width:100%;text-align:left;margin-bottom:6px{% if current and current[0] == c %};border-color:var(--link);border-width:2px{% endif %}">
+          <strong>{% if rubric.binary %}{{ "pass" if c == 1 else "fail" }}{% else %}{{ "%g"|format(c) }}{% endif %}</strong>
+          <span class="muted">{{ rubric.levels.get(c|int, "") }}</span> <span class="muted" style="float:right">key {{ loop.index }}</span>
+        </button>
+      {% endfor %}
+      <label class="muted" style="font-size:12px">Note (optional, e.g. why)<br><input name="note" style="width:100%" value="{{ current[1] if current else '' }}"></label>
+    </form>
+    <p class="muted"><a href="/calibration/{{ s.name }}/rate?after={{ it.position }}&rater={{ rater }}">Skip for now →</a></p>
+  </div>
+</div>
+<script>
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  const b = document.querySelector(`#rate button[data-key="${e.key}"]`);
+  if (b) b.click();
+});
+</script>
+{% endif %}
+{% endblock %}

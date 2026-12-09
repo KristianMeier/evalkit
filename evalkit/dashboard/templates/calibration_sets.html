@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Calibration · evalkit{% endblock %}
+{% block content %}
+<h1>Judge calibration</h1>
+<p class="sub">Rate items yourself, let the judge grade the same items, and see how often you agree. A judge is only worth trusting once it agrees with you on 30 or more items.</p>
+<table>
+  <thead><tr><th>Set</th><th class="num">Items</th><th class="num">Rated</th><th>Created</th><th></th></tr></thead>
+  <tbody>
+  {% for s in sets %}
+    <tr><td><a href="/calibration/{{ s.name }}">{{ s.name }}</a></td><td class="num">{{ s.items }}</td><td class="num">{{ s.rated }}</td>
+      <td class="muted">{{ s.created_at[:16].replace("T", " ") }}</td><td><a href="/calibration/{{ s.name }}/rate">Rate →</a></td></tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">No calibration sets. Create one with
+      <span class="mono">evalkit judge-calibrate import NAME --items items.jsonl --rubric rubric.yaml</span>.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

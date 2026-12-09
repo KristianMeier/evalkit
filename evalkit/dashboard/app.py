@@ -204,6 +204,10 @@ def create_app(db: str | Path | None = None, online=None) -> FastAPI:
 
     mount_online(app, dash, page, OnlineEvaluator(store, online))
 
+    from evalkit.calibration.routes import mount as mount_calibration
+
+    mount_calibration(app, dash, page)
+
     for extra in _extra_routes:
         extra(app, dash, page)
     return app

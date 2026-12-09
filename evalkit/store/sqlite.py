@@ -95,6 +95,52 @@ MIGRATIONS = [
         PRIMARY KEY (trace_row, scorer)
     );
     """,
+    """
+    CREATE TABLE calib_sets (
+        name TEXT PRIMARY KEY,
+        rubric_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE calib_rubrics (
+        set_name TEXT NOT NULL REFERENCES calib_sets(name) ON DELETE CASCADE,
+        rubric_hash TEXT NOT NULL,
+        rubric TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (set_name, rubric_hash)
+    );
+    CREATE TABLE calib_items (
+        set_name TEXT NOT NULL REFERENCES calib_sets(name) ON DELETE CASCADE,
+        item_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        input TEXT,
+        output TEXT,
+        expected TEXT,
+        metadata TEXT,
+        PRIMARY KEY (set_name, item_id)
+    );
+    CREATE TABLE calib_human (
+        set_name TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        rater TEXT NOT NULL,
+        raw REAL NOT NULL,
+        note TEXT,
+        rated_at TEXT NOT NULL,
+        PRIMARY KEY (set_name, item_id, rater),
+        FOREIGN KEY (set_name, item_id) REFERENCES calib_items(set_name, item_id) ON DELETE CASCADE
+    );
+    CREATE TABLE calib_judge (
+        set_name TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        rubric_hash TEXT NOT NULL,
+        judge TEXT NOT NULL,
+        raw REAL,
+        reasoning TEXT,
+        details TEXT,
+        judged_at TEXT NOT NULL,
+        PRIMARY KEY (set_name, item_id, rubric_hash, judge),
+        FOREIGN KEY (set_name, item_id) REFERENCES calib_items(set_name, item_id) ON DELETE CASCADE
+    );
+    """,
 ]
 
 

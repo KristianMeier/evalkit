@@ -4,7 +4,7 @@
 
 ![Scores over time for one target, with 95% confidence bands](docs/dashboard-target.png)
 
-> **Status:** phases 1–3, 5 and 6 of 8 are done (core runner, scorers, statistics + CI gate, dashboard, online eval). Judge calibration, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
+> **Status:** phases 1–6 of 8 are built (core runner, scorers, statistics + CI gate, judge calibration, dashboard, online eval). The judge-calibration *numbers* are still missing: they need 30+ human ratings and an API key (see [Judge calibration](#judge-calibration)). Data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
 
 ## Quickstart
 
@@ -43,6 +43,33 @@ A PR that "tidies up" the quickstart classifier by trimming its keyword lists to
 | 200 | 96.2% | 1.5% | **89.5%** |
 
 How to read it: the 95% intervals cover the truth about 95% of the time, and `compare` almost never cries wolf. But **20 examples cannot detect a 10-point drop**; you need on the order of 200. The quickstart regression above was caught only because it was a 35-point drop.
+
+### Judge calibration
+
+**Not measured yet.** The tool is built and tested; the numbers need two things that only the repo owner can supply: their own ratings of at least 30 items, and an `ANTHROPIC_API_KEY` for the judge (Claude Haiku 5.5). No human ratings have been made up, so the table is empty on purpose:
+
+| Judge | Rubric | Items rated | Quadratic-weighted kappa [95% CI] | Spearman [95% CI] | Judge − human bias [95% CI] |
+|---|---|---|---|---|---|
+| claude-haiku-5-5 | support_quality v1 | pending (0 / 40) | pending | pending | pending |
+
+How to fill it in:
+
+```bash
+uv run evalkit judge-calibrate import support --items examples/calibration/support_items.jsonl --rubric examples/rubrics/support_quality.yaml
+uv run evalkit serve          # rate blind at http://127.0.0.1:8765/calibration/support/rate (keys 1-5)
+uv run evalkit judge-calibrate judge support --judge anthropic:claude-haiku-5-5
+uv run evalkit judge-calibrate report support
+# edit the rubric, then judge again with --rubric; the report compares the versions
+```
+
+![Rating an item blind](docs/calibration-rate.png)
+
+- **Items:** [examples/calibration/support_items.jsonl](examples/calibration/support_items.jsonl) holds 40 hand-written support answers of deliberately mixed quality (correct, vague, padded, invented prices or features, refusals), each with the help-center facts the answer should follow. They are written examples, not model outputs; `--from-run RUN` calibrates on a real run's outputs instead.
+- **Blind rating:** the rating page never shows the judge's score or reasoning. You rate with the same rubric the judge gets.
+- **Statistics:** quadratic-weighted Cohen's kappa for ordinal scales (plain kappa for binary), unweighted kappa, Spearman correlation, exact agreement and judge−human bias, each with a 95% bootstrap CI over items, plus a confusion matrix. With two raters it also reports human-vs-human kappa, the ceiling a judge can be expected to reach.
+- **Disagreements** are listed largest first with the judge's reasoning next to your note, which is where rubric fixes come from.
+- **Rubric versions:** every distinct rubric is stored by hash. After a change, `judge` grades the items again and the report shows the kappa difference between versions with a paired bootstrap CI, so "the new rubric is better" is only claimed when the interval excludes zero.
+- Below 30 ratings, both the report and the page warn that the numbers cannot be trusted yet.
 
 ## How it works
 
@@ -213,7 +240,7 @@ What `evalkit` tries to do differently:
 - **Every number has an interval**, including single-run summaries, and the stats are checked by simulation in the repo.
 - **Small and local:** one SQLite file, no server, no account. A Python function, HTTP endpoint or prompt is a target.
 - **Production traces become test cases** through plain OpenTelemetry, with no SDK of ours in your app.
-- Planned: measured judge-vs-human agreement (Cohen's kappa).
+- **Judge calibration is part of the workflow:** blind human ratings, kappa with CIs, and a significance check on rubric changes.
 
 ## What went wrong
 
@@ -222,17 +249,19 @@ What `evalkit` tries to do differently:
 - **The first chart scaled with the window.** The SVG stretched to the page width, so on a wide screen its axis labels grew to about 20px and dwarfed the table below it. It now renders at its natural size and only shrinks.
 - **Form parsing pulled in a dependency.** FastAPI's `Form(...)` needs `python-multipart`; I caught it in the tests and parse the two urlencoded fields with the standard library instead.
 - **A one-day chart is one dot.** The online page drew a "chart over time" with a single point per scorer, with labels overlapping at 1.0. It now shows the chart only from the second day; the table with CIs covers the rest.
+- **Bootstrapped kappa took a minute.** The first kappa built its confusion matrix in a Python loop; 2000 resamples × several metrics made one report take over a minute. A numpy `bincount` version made the tests about 4× faster, and Spearman now ranks with numpy instead of calling `scipy.stats.spearmanr` 2000 times.
+- **`rep.items` in a template is `dict.items`.** Jinja resolves `rep.items` to the dict method before the key, so the page crashed with "builtin_function_or_method has no len()". The key is now `item_map`.
 - **20 examples is too few.** The simulation shows a 20-example eval catches a 10-point drop only a few percent of the time. The quickstart dataset is fine for a demo, not for real decisions.
 - **Windows friction:** the default path length limit broke `jsonschema` inside a deeply nested folder, and the console code page could not print `→`. The CLI now writes UTF-8 when piped and replaces unprintable characters on a terminal.
 
 ## Known limitations
 
-- Phases 4, 7 and 8 are not built: no judge calibration, synthetic data/red-teaming or PyPI release. The package will be published as `evalkit-ci` (import and CLI stay `evalkit`); `pip install evalkit` does **not** install this project. Until the release, install from git.
+- Phases 7 and 8 are not built: no synthetic data/red-teaming or PyPI release. Judge calibration is built, but its results are pending (see above). The package will be published as `evalkit-ci` (import and CLI stay `evalkit`); `pip install evalkit` does **not** install this project. Until the release, install from git.
 - The dashboard has no authentication and binds to 127.0.0.1 by default. It loads HTMX from a CDN; offline, the filters fall back to plain page loads only where a submit button exists.
 - The Python target's version hashes the function's own module only. If behaviour depends on code in other modules, set `version:` in the config or the cache can return stale outputs.
 - Bootstrap percentile CIs are slightly too narrow for very small n, and collapse to a point when all scores are identical (shown as e.g. `[1.000, 1.000]`).
 - `compare` only uses examples present in both runs, and warns when datasets differ.
-- The LLM judge and pairwise judge are tested with a fake model only; nothing here has been measured against human ratings yet (that is phase 4).
+- The LLM judge and pairwise judge are tested with a fake model only. Until the calibration above is filled in, there is no evidence that the judge agrees with a human on these rubrics.
 - SQLite only; Postgres is not implemented.
 - Online scoring runs inside the dashboard process (FastAPI background tasks). There is no durable queue: traces that were queued when the server stopped stay `queued` until scored from their page. It is meant for a sample of traffic, not for high volume.
 - The OTLP receiver accepts traces only, not logs. Instrumentations that put message content in log events instead of span attributes are not read.
@@ -244,7 +273,7 @@ What `evalkit` tries to do differently:
 | 1 | Core: dataset, target, runner, cache, resume, CLI | done |
 | 2 | Scorers: deterministic, embedding, LLM judge, pairwise, custom | done |
 | 3 | Statistics, `evalkit compare`, CI regression gate, GitHub Action | done |
-| 4 | Judge calibration against human ratings | not started |
+| 4 | Judge calibration against human ratings | built; results pending (needs ratings + API key) |
 | 5 | Dashboard (`evalkit serve`) | done |
 | 6 | Online eval from OpenTelemetry traces | done |
 | 7 | Synthetic data and red-teaming | not started |

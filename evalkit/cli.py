@@ -116,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--online", metavar="CONFIG", help="online eval config: sample_rate, scorers, dataset")
     sv.set_defaults(fn=cmd_serve)
 
+    from evalkit.calibration.cli import add_parser as add_calibration_parser
+    add_calibration_parser(sub)
+
     try:
         from evalkit.compare import add_compare_parser
         add_compare_parser(sub)
