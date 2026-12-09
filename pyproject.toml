@@ -19,12 +19,24 @@ dependencies = [
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=1.0"]
+otel = [
+    "opentelemetry-proto>=1.46.1",
+]
 
 [project.scripts]
 evalkit = "evalkit.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = [
+    "opentelemetry-exporter-otlp-proto-http>=1.46.1",
+    "opentelemetry-proto>=1.46.1",
+    "opentelemetry-sdk>=1.46.1",
+    "pytest>=8.0",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+default = true
 
 [build-system]
 requires = ["hatchling"]

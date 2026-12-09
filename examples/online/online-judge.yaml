@@ -1,0 +1,10 @@
+# Same as online.yaml plus an LLM judge (needs ANTHROPIC_API_KEY in .env and `pip install "evalkit-ci[anthropic]"`).
+sample_rate: 0.2
+dataset: support_cases.jsonl
+scorers:
+  - type: custom
+    function: online_scorers.py:answered
+  - type: llm_judge
+    rubric: ../rubrics/helpfulness.yaml   # reference: none
+    judges:
+      - {provider: anthropic, model: claude-haiku-5-5}

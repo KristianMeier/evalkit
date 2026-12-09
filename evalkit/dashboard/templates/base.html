@@ -68,6 +68,7 @@
     <a href="/experiments" class="{{ 'on' if here.startswith('/experiments') }}">Experiments</a>
     <a href="/targets" class="{{ 'on' if here.startswith('/targets') }}">Targets</a>
     <a href="/compare" class="{{ 'on' if here.startswith('/compare') }}">Compare</a>
+    <a href="/traces" class="{{ 'on' if here.startswith('/traces') }}">Online</a>
     {% block extra_nav %}{% for link in extra_nav|default([]) %}<a href="{{ link[1] }}">{{ link[0] }}</a>{% endfor %}{% endblock %}
   </nav>
 </header>

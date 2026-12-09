@@ -74,9 +74,13 @@ def cmd_serve(args) -> int:
     import uvicorn
 
     from evalkit.dashboard.app import create_app
+    from evalkit.online.evaluator import OnlineConfig
 
+    online = OnlineConfig.from_yaml(args.online) if args.online else None
     print(f"evalkit dashboard on http://{args.host}:{args.port}  (db: {args.db or 'default'})")
-    uvicorn.run(create_app(args.db), host=args.host, port=args.port, log_level="warning")
+    print(f"OTLP/HTTP traces: http://{args.host}:{args.port}/v1/traces"
+          + (f"  (scoring {online.sample_rate:.0%} with {', '.join(s.name for s in online.scorers)})" if online and online.scorers else ""))
+    uvicorn.run(create_app(args.db, online=online), host=args.host, port=args.port, log_level="warning")
     return 0
 
 
@@ -109,6 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv = sub.add_parser("serve", help="Open the dashboard")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--online", metavar="CONFIG", help="online eval config: sample_rate, scorers, dataset")
     sv.set_defaults(fn=cmd_serve)
 
     try:

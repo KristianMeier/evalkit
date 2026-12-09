@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Trace {{ t.id }} · evalkit{% endblock %}
+{% block content %}
+<p class="sub"><a href="/traces">← online traces</a></p>
+<h1>Trace {{ t.id }} <span class="tag">{{ t.status.replace("_", " ") }}</span></h1>
+<p class="sub">{{ t.service or "unknown service" }} · {{ t.name }} · model <span class="mono">{{ t.model or "?" }}</span> ·
+  {{ "%.0f"|format(t.duration_ms or 0) }} ms · received {{ t.received_at[:16].replace("T", " ") }}
+  {% for k, v in (t.usage or {}).items() %} · {{ k.replace("_", " ") }} {{ v }}{% endfor %}<br>
+  trace <span class="mono">{{ t.trace_id }}</span> span <span class="mono">{{ t.span_id }}</span></p>
+
+{% if t.system %}<div class="card"><h2 style="margin-top:0">System instructions</h2><pre>{{ t.system }}</pre></div>{% endif %}
+<div class="card"><h2 style="margin-top:0">Conversation</h2>
+  {% for m in t.messages or [] %}{% if m.role != "system" %}<p class="muted" style="margin:8px 0 2px">{{ m.role }}</p><pre>{{ m.content }}</pre>{% endif %}{% endfor %}
+  <p class="muted" style="margin:8px 0 2px">output</p>
+  {% if t.output is not none %}<pre>{{ pretty(t.output) }}</pre>{% else %}<p class="muted">Not captured. Enable message content capture in the instrumentation (e.g. <span class="mono">OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true</span>).</p>{% endif %}
+</div>
+
+<div class="card"><h2 style="margin-top:0">Online scores</h2>
+{% if t.scores %}
+<table>
+  <thead><tr><th>Scorer</th><th class="num">Score</th><th>Reason</th></tr></thead>
+  <tbody>
+  {% for name, s in t.scores.items() %}
+    <tr><td>{{ name }}</td>
+      <td class="num">{% if s[0] is none %}<span class="muted">not scored</span>{% else %}<span class="{{ 'bad' if s[0] < 1 }}">{{ "%.2f"|format(s[0]) }}</span>{% endif %}</td>
+      <td>{{ s[1] }}
+        {% if s[2] and s[2].judges %}<table style="margin-top:8px"><thead><tr><th>Judge</th><th class="num">Raw</th><th>Reasoning</th></tr></thead>
+          {% for j in s[2].judges %}<tr><td class="mono">{{ j.judge }}</td><td class="num">{{ j.raw }}</td><td>{{ j.reasoning }}</td></tr>{% endfor %}</table>{% endif %}
+      </td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="muted">Not scored{% if t.status == "not_sampled" %} (outside the {{ "%.0f"|format(cfg.sample_rate * 100) }}% sample){% endif %}.</p>{% endif %}
+{% if cfg.scorers and t.output is not none %}
+  <p><button hx-post="/traces/{{ t.id }}/score" hx-target="#score-result" hx-swap="innerHTML">{{ "Score again" if t.scores else "Score now" }}</button> <span id="score-result"></span></p>
+{% endif %}
+</div>
+
+<div class="card"><h2 style="margin-top:0">Add to dataset</h2>
+{% if cfg.dataset %}
+  <p class="muted">Appends this call to <span class="mono">{{ cfg.dataset.name }}</span> as a test case. The input is kept as is; write the answer it <em>should</em> have given as the expected value, or leave it empty for reference-free scorers.
+  {% if t.added_to %}<br><span class="good">Already added to {{ t.added_to }}.</span>{% endif %}</p>
+  <form hx-post="/traces/{{ t.id }}/add" hx-target="#add-result" hx-swap="innerHTML">
+    <div class="filters">
+      <label>Example id <input name="example_id" value="{{ default_id }}" size="28"></label>
+    </div>
+    <label class="muted" style="font-size:12px">Expected (optional)<br>
+      <textarea name="expected" rows="4" style="width:100%; font: inherit; padding: 6px; border: 1px solid var(--axis); border-radius: 6px; background: var(--surface); color: var(--ink)" placeholder="The correct answer, if you know it"></textarea></label>
+    <p><button class="primary" type="submit">Add to dataset</button> <span id="add-result"></span></p>
+  </form>
+{% else %}
+  <p class="muted">No dataset configured. Set <span class="mono">dataset: path/to/file.jsonl</span> in the online config to enable this.</p>
+{% endif %}
+</div>
+
+<details class="card"><summary>All span attributes</summary><pre style="margin-top:8px">{{ to_text(t.attributes) }}</pre></details>
+{% endblock %}

@@ -1,0 +1,12 @@
+# evalkit serve --online examples/online/online.yaml
+sample_rate: 0.5              # score half of the traces (decided per trace id, deterministically)
+dataset: support_cases.jsonl  # where the dashboard's "Add to dataset" button appends
+scorers:                      # reference-free: production traffic has no expected answer
+  - type: custom
+    function: online_scorers.py:answered
+  - type: custom
+    function: online_scorers.py:concise
+  - type: regex
+    name: no_ai_disclaimer
+    pattern: "(?i)as an ai"
+    negate: true

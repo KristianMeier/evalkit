@@ -4,7 +4,7 @@
 
 ![Scores over time for one target, with 95% confidence bands](docs/dashboard-target.png)
 
-> **Status:** phases 1–3 and 5 of 8 are done (core runner, scorers, statistics + CI gate, dashboard). Judge calibration, online eval, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
+> **Status:** phases 1–3, 5 and 6 of 8 are done (core runner, scorers, statistics + CI gate, dashboard, online eval). Judge calibration, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
 
 ## Quickstart
 
@@ -150,6 +150,28 @@ Try it with demo data: `uv run python examples/seed_dashboard.py .evalkit/demo.d
 
 A third example, [examples/extraction](examples/extraction), scores a JSON invoice extractor with a schema check plus two custom field scorers.
 
+### Online eval from production traces
+
+`evalkit serve` also accepts OpenTelemetry traces at `POST /v1/traces` (OTLP/HTTP, JSON or protobuf, gzip ok), so any app instrumented with OpenTelemetry can point its exporter at it:
+
+```bash
+uv run evalkit serve --online examples/online/online.yaml       # sample rate, scorers, target dataset
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://127.0.0.1:8765/v1/traces your-app
+uv run python examples/online/support_bot.py                    # demo app using the real OTel SDK + exporter
+```
+
+- **Which spans:** anything with `gen_ai.*` attributes. It reads the current [GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai) (`gen_ai.input.messages`, `gen_ai.output.messages`, `gen_ai.system_instructions`, usage, model) and the older `gen_ai.prompt`/`gen_ai.completion` shapes (plain, as span events, or indexed as OpenLLMetry writes them). Spans without captured content are stored but cannot be scored; most instrumentations need an opt-in such as `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true`.
+- **Sampling:** `sample_rate` of the traces are scored, decided by a hash of the trace id, so all spans of a trace get the same decision and a rerun agrees. Any trace can be scored on demand from its page.
+- **Scorers** must be reference-free, because production has no expected answer: deterministic checks, `@scorer` functions, or an `llm_judge` with `reference: none` (a rubric that requires a reference is rejected at startup). `context_attribute: app.context` passes retrieved context from a span attribute to a RAG judge.
+- **Dashboard → Online:** mean and 95% CI per scorer for the last 24 hours and 7 days, a daily chart, and filters to find low-scoring calls.
+- **Add to dataset:** a button on each trace appends it to the JSONL dataset from the config, with an optional expected answer and the trace id, original output and online scores in `metadata`. A bad production answer becomes a regression test in one click. The target file is fixed by the config (the form cannot choose a path) and cross-site posts are refused.
+
+![Online view: production calls scored with reference-free scorers](docs/dashboard-online.png)
+
+Measured on the demo bot (60 calls, 29 sampled and scored): it answered **0.517 [0.345, 0.690]** of questions; the rest were "I don't know". That is a real number from the run above, for a deliberately weak keyword bot, not a claim about any model.
+
+Protobuf needs `pip install "evalkit-ci[otel]"` (JSON works without it).
+
 ### Python API
 
 ```python
@@ -190,25 +212,30 @@ What `evalkit` tries to do differently:
 - **The CI gate is a paired significance test, not a fixed score threshold.** A drop fails the build only if it is both statistically real (paired per example) and larger than a threshold, and the report lists exactly which examples broke.
 - **Every number has an interval**, including single-run summaries, and the stats are checked by simulation in the repo.
 - **Small and local:** one SQLite file, no server, no account. A Python function, HTTP endpoint or prompt is a target.
-- Planned: measured judge-vs-human agreement (Cohen's kappa) and turning production traces into test cases.
+- **Production traces become test cases** through plain OpenTelemetry, with no SDK of ours in your app.
+- Planned: measured judge-vs-human agreement (Cohen's kappa).
 
 ## What went wrong
 
 - **A cache bug that would have hidden regressions.** The first version derived a Python target's version from the configured name plus the module file. Two functions in the same file under the same name (`classify` vs `classify_v2`) got the same version, so the second run was served the first run's cached outputs, and `compare` happily reported "no change". Found while building the demo; the function's qualified name is now part of the version, with a test.
 - **A wrong unit test.** I asserted that `3,14` is *not* within 0.01 of 3.14159. It is. The scorer was right and the test was wrong.
 - **The first chart scaled with the window.** The SVG stretched to the page width, so on a wide screen its axis labels grew to about 20px and dwarfed the table below it. It now renders at its natural size and only shrinks.
+- **Form parsing pulled in a dependency.** FastAPI's `Form(...)` needs `python-multipart`; I caught it in the tests and parse the two urlencoded fields with the standard library instead.
+- **A one-day chart is one dot.** The online page drew a "chart over time" with a single point per scorer, with labels overlapping at 1.0. It now shows the chart only from the second day; the table with CIs covers the rest.
 - **20 examples is too few.** The simulation shows a 20-example eval catches a 10-point drop only a few percent of the time. The quickstart dataset is fine for a demo, not for real decisions.
 - **Windows friction:** the default path length limit broke `jsonschema` inside a deeply nested folder, and the console code page could not print `→`. The CLI now writes UTF-8 when piped and replaces unprintable characters on a terminal.
 
 ## Known limitations
 
-- Phases 4 and 6–8 are not built: no judge calibration, online eval, synthetic data/red-teaming or PyPI release. The package will be published as `evalkit-ci` (import and CLI stay `evalkit`); `pip install evalkit` does **not** install this project. Until the release, install from git.
+- Phases 4, 7 and 8 are not built: no judge calibration, synthetic data/red-teaming or PyPI release. The package will be published as `evalkit-ci` (import and CLI stay `evalkit`); `pip install evalkit` does **not** install this project. Until the release, install from git.
 - The dashboard has no authentication and binds to 127.0.0.1 by default. It loads HTMX from a CDN; offline, the filters fall back to plain page loads only where a submit button exists.
 - The Python target's version hashes the function's own module only. If behaviour depends on code in other modules, set `version:` in the config or the cache can return stale outputs.
 - Bootstrap percentile CIs are slightly too narrow for very small n, and collapse to a point when all scores are identical (shown as e.g. `[1.000, 1.000]`).
 - `compare` only uses examples present in both runs, and warns when datasets differ.
 - The LLM judge and pairwise judge are tested with a fake model only; nothing here has been measured against human ratings yet (that is phase 4).
 - SQLite only; Postgres is not implemented.
+- Online scoring runs inside the dashboard process (FastAPI background tasks). There is no durable queue: traces that were queued when the server stopped stay `queued` until scored from their page. It is meant for a sample of traffic, not for high volume.
+- The OTLP receiver accepts traces only, not logs. Instrumentations that put message content in log events instead of span attributes are not read.
 
 ## Roadmap
 
@@ -219,7 +246,7 @@ What `evalkit` tries to do differently:
 | 3 | Statistics, `evalkit compare`, CI regression gate, GitHub Action | done |
 | 4 | Judge calibration against human ratings | not started |
 | 5 | Dashboard (`evalkit serve`) | done |
-| 6 | Online eval from OpenTelemetry traces | not started |
+| 6 | Online eval from OpenTelemetry traces | done |
 | 7 | Synthetic data and red-teaming | not started |
 | 8 | Real case study and PyPI release | not started |
 

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Online · evalkit{% endblock %}
+{% block content %}
+<h1>Online</h1>
+<p class="sub">LLM calls received over OTLP at <span class="mono">/v1/traces</span>.
+  {% if cfg.scorers %}{{ "%.0f"|format(cfg.sample_rate * 100) }}% of traces are scored with {{ cfg.scorers|map(attribute="name")|join(", ") }}.
+  {% else %}No online scorers configured: start with <span class="mono">evalkit serve --online online.yaml</span> to score a sample.{% endif %}
+  {{ total }} received{% for k, v in counts.items() %} · {{ v }} {{ k.replace("_", " ") }}{% endfor %}.</p>
+
+{% if scorers %}
+<div class="card">
+<table>
+  <thead><tr><th>Online scorer</th><th>Last 24 h (mean [95% CI])</th><th class="num">n</th><th>Last 7 days</th><th class="num">n</th></tr></thead>
+  <tbody>
+  {% for s in scorers %}{% set w = windows[s] %}
+    <tr><td><span class="swatch" style="background: {{ series_var(loop.index0) }}"></span>{{ s }}</td>
+      <td class="mono">{{ fmt_ci(w["24h"]) }}</td><td class="num">{{ w["24h"].n }}</td>
+      <td class="mono">{{ fmt_ci(w["7d"]) }}</td><td class="num">{{ w["7d"].n }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if chart %}<h2>Daily mean with 95% CI</h2>{{ chart }}{% else %}<p class="muted" style="margin:8px 0 0">A daily chart appears once there are scored traces from two or more days.</p>{% endif %}
+</div>
+{% endif %}
+
+<form class="filters" hx-get="/traces" hx-target="#traces" hx-select="#traces" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
+  <label>Service
+    <select name="service"><option value="">All</option>{% for s in services %}<option {{ 'selected' if filters.service == s }}>{{ s }}</option>{% endfor %}</select>
+  </label>
+  <label>Status
+    <select name="status"><option value="">All</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if filters.status == s }}>{{ s.replace("_", " ") }}</option>{% endfor %}</select>
+  </label>
+  <label>Scores
+    <select name="below"><option value="">All</option><option value="1" {{ 'selected' if filters.below }}>Any score below 1</option></select>
+  </label>
+</form>
+
+<div id="traces">
+<table>
+  <thead><tr><th>#</th><th>Received</th><th>Service · model</th><th>Input</th><th>Output</th><th>Scores</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+    <tr>
+      <td><a class="mono" href="/traces/{{ t.id }}">{{ t.id }}</a></td>
+      <td class="muted">{{ t.received_at[5:16].replace("T", " ") }}</td>
+      <td>{{ t.service or "" }}<br><span class="muted mono">{{ t.model or "" }}</span></td>
+      <td>{{ short(t.input, 70) if t.input is not none else "" }}</td>
+      <td class="mono">{{ short(t.output, 70) if t.output is not none else "" }}</td>
+      <td>{% for name, s in t.scores.items() %}<div title="{{ s[1] }}"><span class="muted">{{ name }}</span>
+          {% if s[0] is none %}<span class="muted">-</span>{% elif s[0] < 1 %}<span class="bad">{{ "%.2f"|format(s[0]) }}</span>{% else %}{{ "%.2f"|format(s[0]) }}{% endif %}</div>{% endfor %}</td>
+      <td><span class="tag">{{ t.status.replace("_", " ") }}</span>{% if t.added_to %}<br><span class="good">in {{ t.added_to }}</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No traces yet. Point an OTLP/HTTP exporter at <span class="mono">http://127.0.0.1:8765</span> (e.g. <span class="mono">OTEL_EXPORTER_OTLP_ENDPOINT</span>).</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

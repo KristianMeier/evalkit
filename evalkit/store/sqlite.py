@@ -63,6 +63,38 @@ MIGRATIONS = [
         created_at TEXT
     );
     """,
+    """
+    CREATE TABLE traces (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        trace_id TEXT NOT NULL,
+        span_id TEXT NOT NULL,
+        service TEXT,
+        name TEXT,
+        model TEXT,
+        input TEXT,
+        output TEXT,
+        messages TEXT,
+        system TEXT,
+        attributes TEXT,
+        usage TEXT,
+        duration_ms REAL,
+        started_at TEXT,
+        received_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'new',
+        added_to TEXT,
+        UNIQUE (trace_id, span_id)
+    );
+    CREATE INDEX idx_traces_received ON traces(received_at);
+    CREATE TABLE trace_scores (
+        trace_row INTEGER NOT NULL REFERENCES traces(id) ON DELETE CASCADE,
+        scorer TEXT NOT NULL,
+        value REAL,
+        reason TEXT,
+        details TEXT,
+        scored_at TEXT,
+        PRIMARY KEY (trace_row, scorer)
+    );
+    """,
 ]
 
 
@@ -278,4 +310,89 @@ class SQLiteStore:
 
     def cache_set(self, key: str, output: Any) -> None:
         self.conn.execute("INSERT OR REPLACE INTO cache VALUES (?,?,?)", (key, _dumps(output), now()))
+        self.conn.commit()
+
+    # ---- online traces ----------------------------------------------------------------------
+
+    def save_trace(self, call, input_value: Any) -> int | None:
+        """Store one LLM call. Returns the row id, or None if this span was already received."""
+        started = (datetime.fromtimestamp(call.start_ns / 1e9, timezone.utc).isoformat(timespec="seconds")
+                   if call.start_ns else None)
+        cur = self.conn.execute(
+            "INSERT OR IGNORE INTO traces (trace_id, span_id, service, name, model, input, output, messages, system,"
+            " attributes, usage, duration_ms, started_at, received_at, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (call.trace_id, call.span_id, call.service, call.name, call.model, _dumps(input_value), _dumps(call.output),
+             _dumps(call.messages), call.system, _dumps(call.attributes), _dumps(call.usage), call.duration_ms,
+             started, now(), "new" if call.has_content else "no_content"))
+        self.conn.commit()
+        return cur.lastrowid if cur.rowcount else None
+
+    def _trace_from_row(self, r: sqlite3.Row) -> dict[str, Any]:
+        d = dict(r)
+        for k in ("input", "output", "messages", "attributes", "usage"):
+            d[k] = _loads(d[k])
+        return d
+
+    def get_trace(self, row_id: int) -> dict[str, Any]:
+        r = self.conn.execute("SELECT * FROM traces WHERE id=?", (row_id,)).fetchone()
+        if r is None:
+            raise KeyError(row_id)
+        d = self._trace_from_row(r)
+        d["scores"] = self.trace_scores([row_id]).get(row_id, {})
+        return d
+
+    def list_traces(self, *, service: str | None = None, status: str | None = None, limit: int = 200,
+                    since: str | None = None) -> list[dict[str, Any]]:
+        q, args = "SELECT * FROM traces WHERE 1=1", []
+        for col, val in (("service", service), ("status", status)):
+            if val:
+                q += f" AND {col}=?"
+                args.append(val)
+        if since:
+            q += " AND received_at>=?"
+            args.append(since)
+        q += " ORDER BY id DESC LIMIT ?"
+        args.append(limit)
+        rows = [self._trace_from_row(r) for r in self.conn.execute(q, args)]
+        scores = self.trace_scores([r["id"] for r in rows])
+        for r in rows:
+            r["scores"] = scores.get(r["id"], {})
+        return rows
+
+    def set_trace_status(self, row_id: int, status: str) -> None:
+        self.conn.execute("UPDATE traces SET status=? WHERE id=?", (status, row_id))
+        self.conn.commit()
+
+    def save_trace_score(self, row_id: int, scorer: str, value: float | None, reason: str, details: Any) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO trace_scores VALUES (?,?,?,?,?,?)",
+                          (row_id, scorer, value, reason, _dumps(details), now()))
+        self.conn.commit()
+
+    def trace_scores(self, row_ids: list[int]) -> dict[int, dict[str, tuple[float | None, str, Any]]]:
+        out: dict[int, dict[str, tuple]] = {}
+        if not row_ids:
+            return out
+        marks = ",".join("?" * len(row_ids))
+        for r in self.conn.execute(f"SELECT * FROM trace_scores WHERE trace_row IN ({marks})", row_ids):
+            out.setdefault(r["trace_row"], {})[r["scorer"]] = (r["value"], r["reason"] or "", _loads(r["details"]))
+        return out
+
+    def online_score_values(self, since: str | None = None) -> dict[str, list[tuple[str, float]]]:
+        """{scorer: [(received_at, value), ...]} for scored traces, oldest first."""
+        q = ("SELECT s.scorer, t.received_at, s.value FROM trace_scores s JOIN traces t ON t.id = s.trace_row"
+             " WHERE s.value IS NOT NULL")
+        args: list[Any] = []
+        if since:
+            q += " AND t.received_at>=?"
+            args.append(since)
+        out: dict[str, list[tuple[str, float]]] = {}
+        for r in self.conn.execute(q + " ORDER BY t.received_at", args):
+            out.setdefault(r["scorer"], []).append((r["received_at"], r["value"]))
+        return out
+
+    def trace_counts(self) -> dict[str, int]:
+        return {r["status"]: r["n"] for r in self.conn.execute("SELECT status, COUNT(*) AS n FROM traces GROUP BY status")}
+
+    def mark_trace_added(self, row_id: int, dataset: str) -> None:
+        self.conn.execute("UPDATE traces SET added_to=? WHERE id=?", (dataset, row_id))
         self.conn.commit()

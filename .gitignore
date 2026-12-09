@@ -14,3 +14,5 @@ build/
 .pytest_cache/
 site/
 .claude/
+
+examples/online/support_cases.jsonl

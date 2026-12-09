@@ -84,7 +84,8 @@ class Dashboard:
         return out
 
 
-def create_app(db: str | Path | None = None) -> FastAPI:
+def create_app(db: str | Path | None = None, online=None) -> FastAPI:
+    """`online`: an OnlineConfig (sampling, scorers, dataset). The OTLP receiver is always on."""
     app = FastAPI(title="evalkit", docs_url=None, redoc_url=None)
     dash = Dashboard(db)
     store = dash.store
@@ -197,6 +198,11 @@ def create_app(db: str | Path | None = None) -> FastAPI:
     def targets(request: Request):
         names = store.distinct("target_name")
         return page(request, "targets.html", targets=[(t, store.list_runs(target=t, limit=1)[0]) for t in names])
+
+    from evalkit.online.evaluator import OnlineEvaluator
+    from evalkit.online.routes import mount as mount_online
+
+    mount_online(app, dash, page, OnlineEvaluator(store, online))
 
     for extra in _extra_routes:
         extra(app, dash, page)

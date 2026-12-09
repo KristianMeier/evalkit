@@ -1,0 +1,14 @@
+name: helpfulness
+criteria: >
+  Does the response actually resolve the user's question for a note-taking app's support desk?
+  It should be specific (where to click, what the limit is), brief, and not invent features or
+  policies. Saying "I don't know" and pointing to human support is better than a made-up answer,
+  but it does not resolve the question.
+scale: [1, 5]
+reference: none
+levels:
+  1: Wrong, invented, or ignores the question.
+  2: Gives up, or is too vague to act on.
+  3: Partly answers; the user still has to search.
+  4: Answers correctly with minor gaps.
+  5: Correct, specific and brief.

@@ -88,9 +88,11 @@ def line_chart(series: dict[str, list[dict[str, Any] | None]], x_labels: Sequenc
             if p is None:
                 continue
             tip = escape(p.get("tip", ""))
-            out.append(f'<a href="{escape(p.get("href", "#"))}" class="pt"><title>{tip}</title>'
+            href = p.get("href")
+            open_tag, close_tag = (f'<a href="{escape(href)}" class="pt">', '</a>') if href else ('<g class="pt">', '</g>')
+            out.append(f'{open_tag}<title>{tip}</title>'
                        f'<circle cx="{X(i):.1f}" cy="{Y(p["mean"]):.1f}" r="11" fill="transparent"/>'
-                       f'<circle cx="{X(i):.1f}" cy="{Y(p["mean"]):.1f}" r="4" fill="{color}" class="ringed"/></a>')
+                       f'<circle cx="{X(i):.1f}" cy="{Y(p["mean"]):.1f}" r="4" fill="{color}" class="ringed"/>{close_tag}')
         last = next(((i, p) for i, p in reversed(list(enumerate(pts))) if p is not None), None)
         if last:
             end_labels.append([Y(last[1]["mean"]), name, color])
