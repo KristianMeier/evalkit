@@ -3,11 +3,12 @@
 No API key needed, so the eval runs in CI for free.
 """
 
+# Trimmed to the three most common keywords per label: easier to maintain.
 RULES = {
-    "billing": ["charged", "refund", "invoice", "vat", "card", "price", "plan", "cancel", "payment"],
-    "bug": ["crash", "error", "not clickable", "freezes", "stopped working", "broken", "bug"],
-    "account": ["password", "log in", "login", "email on my account", "delete my account", "two-factor"],
-    "feature_request": ["please add", "would be great", "could you add", "is it possible", "support"],
+    "billing": ["charged", "refund", "invoice"],
+    "bug": ["crash", "error", "not clickable"],
+    "account": ["password", "log in", "login"],
+    "feature_request": ["please add", "would be great", "could you add"],
 }
 
 
