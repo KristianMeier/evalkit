@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ target }} · evalkit{% endblock %}
+{% block content %}
+<h1>{{ target }}</h1>
+<p class="sub">Mean score per run over time, with the 95% confidence interval as a band. Hover a point for its numbers; click to open the run.</p>
+<div class="card">
+  {% if scorers|length > 1 %}<div class="legend">{% for s in scorers %}<span><span class="swatch" style="background: {{ series_var(slots[s]) }}"></span>{{ s }}</span>{% endfor %}</div>{% endif %}
+  {{ chart }}
+</div>
+<h2>Table view</h2>
+<table>
+  <thead><tr><th>Run</th><th>Created</th><th>Version</th>{% for s in scorers %}<th>{{ s }} (mean [95% CI])</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in runs|reverse %}
+    <tr><td><a class="mono" href="/runs/{{ r.id }}">{{ r.id }}</a> <span class="muted">{{ r.name or "" }}</span></td>
+      <td class="muted">{{ r.created_at[:16].replace("T", " ") }}</td>
+      <td class="mono muted">{{ r.target_version[:12] }}</td>
+      {% for s in scorers %}<td class="mono">{{ fmt_ci(sums[r.id].scores.get(s)) }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

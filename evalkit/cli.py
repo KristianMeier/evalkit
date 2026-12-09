@@ -70,6 +70,16 @@ def cmd_show(args) -> int:
     return 0
 
 
+def cmd_serve(args) -> int:
+    import uvicorn
+
+    from evalkit.dashboard.app import create_app
+
+    print(f"evalkit dashboard on http://{args.host}:{args.port}  (db: {args.db or 'default'})")
+    uvicorn.run(create_app(args.db), host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="evalkit", description="Evaluate prompts, models and LLM systems against datasets.")
     p.add_argument("--db", help="SQLite file (default: $EVALKIT_DB or .evalkit/evalkit.db)")
@@ -95,6 +105,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("show", help="Summary of one run")
     s.add_argument("run", help="Run id, id prefix, run name or 'latest'")
     s.set_defaults(fn=cmd_show)
+
+    sv = sub.add_parser("serve", help="Open the dashboard")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8765)
+    sv.set_defaults(fn=cmd_serve)
 
     try:
         from evalkit.compare import add_compare_parser

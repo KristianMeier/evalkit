@@ -1,0 +1,14 @@
+name: extraction-baseline
+experiment: invoice-extraction
+dataset: invoices.jsonl
+target:
+  type: python
+  function: extractor.py:extract
+  name: invoice-extractor
+scorers:
+  - type: json_schema
+    schema: schema.json
+  - type: custom
+    function: scorers.py:fields_correct
+  - type: custom
+    function: scorers.py:total_correct

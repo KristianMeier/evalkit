@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ r.example_id }} · {{ run.id }} · evalkit{% endblock %}
+{% block content %}
+<p class="sub"><a href="/runs/{{ run.id }}">← run {{ run.id }} {{ run.name or "" }}</a>
+  {% if prev_id %} · <a href="/runs/{{ run.id }}/examples/{{ prev_id }}">previous</a>{% endif %}
+  {% if next_id %} · <a href="/runs/{{ run.id }}/examples/{{ next_id }}">next</a>{% endif %}</p>
+<h1>Example <span class="mono">{{ r.example_id }}</span></h1>
+<p class="sub">{{ "%.0f"|format(r.latency_ms or 0) }} ms · {{ r.attempts }} attempt(s){% if r.cached %} · from cache{% endif %}</p>
+
+<div class="grid2">
+  <div class="card"><h2 style="margin-top:0">Input</h2><pre>{{ to_text(r.input) }}</pre></div>
+  <div class="card"><h2 style="margin-top:0">Expected</h2><pre>{{ to_text(r.expected) if r.expected is not none else "(none)" }}</pre></div>
+</div>
+<div class="card"><h2 style="margin-top:0">Output</h2>
+  {% if r.error %}<pre class="bad">{{ r.error }}</pre>{% else %}<pre>{{ pretty(r.output) }}</pre>{% endif %}
+</div>
+
+<div class="card"><h2 style="margin-top:0">Scores</h2>
+<table>
+  <thead><tr><th>Scorer</th><th class="num">Score</th><th>Reason</th></tr></thead>
+  <tbody>
+  {% for name in run.scorers %}{% set s = r.scores.get(name) %}
+    <tr><td>{{ name }}</td>
+      <td class="num">{% if s and s[0] is not none %}<span class="{{ 'bad' if s[0] < 1 }}">{{ "%.2f"|format(s[0]) }}</span>{% else %}<span class="muted">not scored</span>{% endif %}</td>
+      <td>{{ s[1] if s else "" }}
+        {% if s and s[2].judges %}
+          <table style="margin-top:8px">
+            <thead><tr><th>Judge</th><th class="num">Raw</th><th>Reasoning</th></tr></thead>
+            {% for j in s[2].judges %}<tr><td class="mono">{{ j.judge }}</td><td class="num">{{ j.raw }}</td><td>{{ j.reasoning }}</td></tr>{% endfor %}
+          </table>
+        {% elif s and s[2] %}<pre style="margin-top:6px">{{ to_text(s[2]) }}</pre>{% endif %}
+      </td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if r.metadata %}<div class="card"><h2 style="margin-top:0">Metadata</h2><pre>{{ to_text(r.metadata) }}</pre></div>{% endif %}
+{% endblock %}

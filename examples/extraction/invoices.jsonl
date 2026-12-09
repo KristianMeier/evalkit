@@ -1,0 +1,15 @@
+{"id": "inv01", "input": "Invoice from Nordlys ApS dated 2026-03-02. Total due: 1,250.00 DKK.", "expected": {"vendor": "Nordlys ApS", "total": 1250.0, "currency": "DKK", "date": "2026-03-02"}}
+{"id": "inv02", "input": "Acme Corp - invoice #4411 - 2026-01-15 - amount payable EUR 89.90", "expected": {"vendor": "Acme Corp", "total": 89.9, "currency": "EUR", "date": "2026-01-15"}}
+{"id": "inv03", "input": "Bill from Harbour Coffee, 2026-02-28. Grand total 342 DKK incl. VAT.", "expected": {"vendor": "Harbour Coffee", "total": 342.0, "currency": "DKK", "date": "2026-02-28"}}
+{"id": "inv04", "input": "Invoice from Fjord Logistics A/S dated 2026-04-10. Total due: 12.480,50 DKK.", "expected": {"vendor": "Fjord Logistics A/S", "total": 12480.5, "currency": "DKK", "date": "2026-04-10"}}
+{"id": "inv05", "input": "Blue Pine Ltd invoice, issued 2026-05-01, total USD 1,999.00", "expected": {"vendor": "Blue Pine Ltd", "total": 1999.0, "currency": "USD", "date": "2026-05-01"}}
+{"id": "inv06", "input": "Invoice from Kvist & Co dated 2026-06-12. Total due: 75.00 EUR.", "expected": {"vendor": "Kvist & Co", "total": 75.0, "currency": "EUR", "date": "2026-06-12"}}
+{"id": "inv07", "input": "Statement 2026-07-03 from Solsikke Bakery: please pay 210 DKK", "expected": {"vendor": "Solsikke Bakery", "total": 210.0, "currency": "DKK", "date": "2026-07-03"}}
+{"id": "inv08", "input": "Invoice from Graphite Labs dated 2026-08-19. Subtotal 800.00, VAT 200.00, Total due: 1,000.00 USD.", "expected": {"vendor": "Graphite Labs", "total": 1000.0, "currency": "USD", "date": "2026-08-19"}}
+{"id": "inv09", "input": "Invoice from Mølle Energi dated 2026-09-30. Total due: 4.320,00 DKK.", "expected": {"vendor": "Mølle Energi", "total": 4320.0, "currency": "DKK", "date": "2026-09-30"}}
+{"id": "inv10", "input": "Orbit Media GmbH | Rechnung 2026-10-05 | Gesamtbetrag 560,00 EUR", "expected": {"vendor": "Orbit Media GmbH", "total": 560.0, "currency": "EUR", "date": "2026-10-05"}}
+{"id": "inv11", "input": "Invoice from Tern Studio dated 2026-11-11. Total due: 15.00 GBP.", "expected": {"vendor": "Tern Studio", "total": 15.0, "currency": "GBP", "date": "2026-11-11"}}
+{"id": "inv12", "input": "Receipt: Lighthouse Books, 2026-12-01, 3 items, total 129.95 DKK", "expected": {"vendor": "Lighthouse Books", "total": 129.95, "currency": "DKK", "date": "2026-12-01"}}
+{"id": "inv13", "input": "Invoice from Quill Systems dated 2026-02-14. Total due: 2,400.00 USD. Previous balance 0.00 USD.", "expected": {"vendor": "Quill Systems", "total": 2400.0, "currency": "USD", "date": "2026-02-14"}}
+{"id": "inv14", "input": "Invoice from Hav & Land dated 2026-03-21. Total due: 990,00 DKK.", "expected": {"vendor": "Hav & Land", "total": 990.0, "currency": "DKK", "date": "2026-03-21"}}
+{"id": "inv15", "input": "Delta Print invoice 2026-04-02: total amount 48.50 EUR (paid)", "expected": {"vendor": "Delta Print", "total": 48.5, "currency": "EUR", "date": "2026-04-02"}}

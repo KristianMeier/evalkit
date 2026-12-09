@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Runs · evalkit{% endblock %}
+{% block content %}
+<h1>Runs</h1>
+<p class="sub">Every mean has a 95% bootstrap confidence interval. Tick two runs to compare them.</p>
+
+<form class="filters" hx-get="/" hx-target="#runs-table" hx-select="#runs-table" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
+  {% for key, label in [("experiment", "Experiment"), ("target", "Target"), ("status", "Status"), ("name", "Run name")] %}
+  <label>{{ label }}
+    <select name="{{ key }}">
+      <option value="">All</option>
+      {% for o in options[key] %}<option value="{{ o }}" {{ 'selected' if filters[key] == o }}>{{ o }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <noscript><button type="submit">Filter</button></noscript>
+</form>
+
+<form id="runs-table" action="/compare" method="get">
+  <table>
+    <thead><tr><th></th><th>Run</th><th>Created</th><th>Experiment</th><th>Target</th><th>Dataset</th><th class="num">n</th><th>Scores (mean [95% CI])</th></tr></thead>
+    <tbody>
+    {% for r in runs %}{% set s = summaries[r.id] %}
+      <tr>
+        <td><input type="checkbox" name="pick" value="{{ r.id }}" aria-label="select {{ r.id }}"></td>
+        <td><a href="/runs/{{ r.id }}" class="mono">{{ r.id }}</a><br><span class="muted">{{ r.name or "" }}</span>
+          {% if r.status != "completed" %}<span class="tag">{{ r.status }}</span>{% endif %}</td>
+        <td class="muted">{{ r.created_at[:16].replace("T", " ") }}</td>
+        <td>{% if r.experiment %}<a href="/?experiment={{ r.experiment }}">{{ r.experiment }}</a>{% endif %}</td>
+        <td><a href="/targets/{{ r.target_name }}">{{ r.target_name }}</a><br><span class="muted mono">{{ r.target_version[:12] }}</span></td>
+        <td>{{ r.dataset_name }}<br><span class="muted mono">{{ r.dataset_hash[:7] }}</span></td>
+        <td class="num">{{ s.n }}{% if s.errors %}<br><span class="bad">{{ s.errors }} err</span>{% endif %}</td>
+        <td>
+          {% for name in r.scorers %}{% set st = s.scores[name] %}
+            <div><span class="muted">{{ name }}</span> <span class="mono">{{ fmt_ci(st) }}</span>{% if st.n %}{{ ci_bar(st.mean, st.low, st.high, loop.index0) }}{% endif %}</div>
+          {% endfor %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">No runs yet. Run <span class="mono">evalkit run config.yaml</span> first.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p><button class="primary" type="submit" onclick="const p=[...document.querySelectorAll('input[name=pick]:checked')].map(x=>x.value); if(p.length!==2){alert('Pick exactly two runs: the baseline first.');return false;} location.href='/compare?a='+p[1]+'&b='+p[0]; return false;">Compare selected</button>
+  <span class="muted">The older of the two is the baseline.</span></p>
+</form>
+{% endblock %}

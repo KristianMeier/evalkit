@@ -2,7 +2,9 @@
 
 `evalkit` tests prompts, models and whole LLM systems against versioned datasets, puts a confidence interval on every number, and fails your CI only when a drop is statistically real.
 
-> **Status:** phases 1–3 of 8 are done (core runner, scorers, statistics + CI gate). The dashboard, judge calibration, online eval, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). There is no dashboard screenshot because there is no dashboard yet.
+![Scores over time for one target, with 95% confidence bands](docs/dashboard-target.png)
+
+> **Status:** phases 1–3 and 5 of 8 are done (core runner, scorers, statistics + CI gate, dashboard). Judge calibration, online eval, data generation and the PyPI release are not built yet; see [Roadmap](#roadmap). The screenshot shows real runs of the two example targets; only their timestamps are spread over past days by [`examples/seed_dashboard.py`](examples/seed_dashboard.py).
 
 ## Quickstart
 
@@ -13,6 +15,7 @@ uv run evalkit run examples/quickstart/eval.yaml --name baseline   # run, score,
 # ...change examples/quickstart/classifier.py...
 uv run evalkit run examples/quickstart/eval.yaml --name candidate
 uv run evalkit compare baseline candidate                          # exit code 1 on a significant regression
+uv run evalkit serve                                               # dashboard on http://127.0.0.1:8765
 ```
 
 ## Results
@@ -129,7 +132,23 @@ scorers:
       - {provider: openai-compat, model: my-model, client: {base_url: "http://localhost:8080/v1"}}
 ```
 
-LLM providers: `anthropic` (official SDK, `pip install "evalkit[anthropic]"`), `openai-compat` (any chat-completions endpoint, e.g. a local gateway) and `fake` (for tests). API keys come from `.env` (see [.env.example](.env.example)).
+LLM providers: `anthropic` (official SDK, `pip install "evalkit-ci[anthropic]"`), `openai-compat` (any chat-completions endpoint, e.g. a local gateway) and `fake` (for tests). API keys come from `.env` (see [.env.example](.env.example)).
+
+### Dashboard
+
+`evalkit serve [--port 8765]` opens a local dashboard on the same SQLite file (FastAPI + HTMX, no build step, no account):
+
+- **Runs**: every run with mean and 95% CI per scorer, filterable by experiment, target, status and name.
+- **Run**: per-scorer summary, all examples with scores and latency, filter to imperfect or failed examples, sort by any scorer.
+- **Example**: input, expected, output, every scorer's reason, each judge's reasoning.
+- **Compare**: two runs side by side with the same paired statistics as `evalkit compare`, changed examples worst first, word-level diff of the outputs.
+- **Target**: score per run over time with the CI as a band (click a point to open the run) and a table view.
+
+![Compare view: a regression with the broken examples and output diffs](docs/dashboard-compare.png)
+
+Try it with demo data: `uv run python examples/seed_dashboard.py .evalkit/demo.db`, then `uv run evalkit --db .evalkit/demo.db serve`.
+
+A third example, [examples/extraction](examples/extraction), scores a JSON invoice extractor with a schema check plus two custom field scorers.
 
 ### Python API
 
@@ -177,12 +196,14 @@ What `evalkit` tries to do differently:
 
 - **A cache bug that would have hidden regressions.** The first version derived a Python target's version from the configured name plus the module file. Two functions in the same file under the same name (`classify` vs `classify_v2`) got the same version, so the second run was served the first run's cached outputs, and `compare` happily reported "no change". Found while building the demo; the function's qualified name is now part of the version, with a test.
 - **A wrong unit test.** I asserted that `3,14` is *not* within 0.01 of 3.14159. It is. The scorer was right and the test was wrong.
+- **The first chart scaled with the window.** The SVG stretched to the page width, so on a wide screen its axis labels grew to about 20px and dwarfed the table below it. It now renders at its natural size and only shrinks.
 - **20 examples is too few.** The simulation shows a 20-example eval catches a 10-point drop only a few percent of the time. The quickstart dataset is fine for a demo, not for real decisions.
 - **Windows friction:** the default path length limit broke `jsonschema` inside a deeply nested folder, and the console code page could not print `→`. The CLI now writes UTF-8 when piped and replaces unprintable characters on a terminal.
 
 ## Known limitations
 
-- Phases 4–8 are not built: no dashboard, judge calibration, online eval, synthetic data/red-teaming or PyPI release. `pip install evalkit` does **not** install this project yet; install from git.
+- Phases 4 and 6–8 are not built: no judge calibration, online eval, synthetic data/red-teaming or PyPI release. The package will be published as `evalkit-ci` (import and CLI stay `evalkit`); `pip install evalkit` does **not** install this project. Until the release, install from git.
+- The dashboard has no authentication and binds to 127.0.0.1 by default. It loads HTMX from a CDN; offline, the filters fall back to plain page loads only where a submit button exists.
 - The Python target's version hashes the function's own module only. If behaviour depends on code in other modules, set `version:` in the config or the cache can return stale outputs.
 - Bootstrap percentile CIs are slightly too narrow for very small n, and collapse to a point when all scores are identical (shown as e.g. `[1.000, 1.000]`).
 - `compare` only uses examples present in both runs, and warns when datasets differ.
@@ -197,7 +218,7 @@ What `evalkit` tries to do differently:
 | 2 | Scorers: deterministic, embedding, LLM judge, pairwise, custom | done |
 | 3 | Statistics, `evalkit compare`, CI regression gate, GitHub Action | done |
 | 4 | Judge calibration against human ratings | not started |
-| 5 | Dashboard | not started |
+| 5 | Dashboard (`evalkit serve`) | done |
 | 6 | Online eval from OpenTelemetry traces | not started |
 | 7 | Synthetic data and red-teaming | not started |
 | 8 | Real case study and PyPI release | not started |

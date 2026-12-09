@@ -98,26 +98,24 @@ wheels = [
 ]
 
 [[package]]
-name = "evalkit"
+name = "evalkit-ci"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "fastapi" },
     { name = "httpx" },
+    { name = "jinja2" },
     { name = "jsonschema" },
     { name = "numpy" },
     { name = "python-dotenv" },
     { name = "pyyaml" },
     { name = "scipy" },
+    { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
 anthropic = [
     { name = "anthropic" },
-]
-dashboard = [
-    { name = "fastapi" },
-    { name = "jinja2" },
-    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -128,17 +126,17 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", marker = "extra == 'anthropic'", specifier = ">=1.0" },
-    { name = "fastapi", marker = "extra == 'dashboard'", specifier = ">=0.110" },
+    { name = "fastapi", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "jinja2", marker = "extra == 'dashboard'", specifier = ">=3.1" },
+    { name = "jinja2", specifier = ">=3.1" },
     { name = "jsonschema", specifier = ">=4.20" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "scipy", specifier = ">=1.12" },
-    { name = "uvicorn", marker = "extra == 'dashboard'", specifier = ">=0.29" },
+    { name = "uvicorn", specifier = ">=0.29" },
 ]
-provides-extras = ["anthropic", "dashboard"]
+provides-extras = ["anthropic"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.0" }]

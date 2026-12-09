@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Compare · evalkit{% endblock %}
+{% block content %}
+<h1>Compare runs</h1>
+<p class="sub">A is the baseline, B the candidate. Differences are B − A, paired per example.</p>
+<form class="filters" method="get" action="/compare">
+  <label>A (baseline)
+    <select name="a">{% for r in all_runs %}<option value="{{ r.id }}" {{ 'selected' if a in (r.id, r.name) }}>{{ r.id }} · {{ r.name or "" }} · {{ r.target_name }}</option>{% endfor %}</select>
+  </label>
+  <label>B (candidate)
+    <select name="b">{% for r in all_runs %}<option value="{{ r.id }}" {{ 'selected' if b in (r.id, r.name) }}>{{ r.id }} · {{ r.name or "" }} · {{ r.target_name }}</option>{% endfor %}</select>
+  </label>
+  <label>Examples
+    <select name="show"><option value="changed" {{ 'selected' if show == 'changed' }}>Changed only</option><option value="all" {{ 'selected' if show == 'all' }}>All</option></select>
+  </label>
+  <button class="primary" type="submit">Compare</button>
+</form>
+
+{% if cmp %}
+{% for w in cmp.warnings %}<p class="tag">⚠ {{ w }}</p>{% endfor %}
+<div class="card">
+<table>
+  <thead><tr><th>Scorer</th><th>A [95% CI]</th><th>B [95% CI]</th><th>B − A [95% CI]</th><th class="num">p</th><th>Verdict</th></tr></thead>
+  <tbody>
+  {% for s in cmp.scorers %}{% set st = s.stats %}
+    <tr><td>{{ s.scorer }}</td>
+      <td class="mono">{{ "%.3f"|format(st.mean_a) }} [{{ "%.3f"|format(st.ci_a[0]) }}, {{ "%.3f"|format(st.ci_a[1]) }}]</td>
+      <td class="mono">{{ "%.3f"|format(st.mean_b) }} [{{ "%.3f"|format(st.ci_b[0]) }}, {{ "%.3f"|format(st.ci_b[1]) }}]</td>
+      <td class="mono {{ 'bad' if s.regression else ('good' if s.improvement) }}">{{ "%+.3f"|format(st.diff) }} [{{ "%+.3f"|format(st.low) }}, {{ "%+.3f"|format(st.high) }}]</td>
+      <td class="num">{{ "%.4f"|format(st.p_value) }}</td>
+      <td>{% if s.regression %}<span class="bad">✗ regression</span>{% elif s.improvement %}<span class="good">✓ improved</span>{% else %}<span class="muted">no significant change</span>{% endif %}
+        <span class="muted">({{ s.worse|length }} worse, {{ s.better|length }} better)</span></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="muted" style="margin:8px 0 0">Regression = B lower, p &lt; {{ cmp.alpha }} and drop &gt; {{ cmp.threshold }}.</p>
+</div>
+
+<h2>{{ rows|length }} example(s){% if show == "changed" %} with a changed score or output{% endif %}, worst first</h2>
+<table>
+  <thead><tr><th>Example</th><th>Input</th><th>Output A (baseline)</th><th>Output B (candidate)</th>{% for n in names %}<th class="num">{{ n }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr class="{{ 'changed' if row.worst < 0 }}">
+      <td class="mono">{{ row.id }}<br><a href="/runs/{{ cmp.run_a.id }}/examples/{{ row.id }}">A</a> · <a href="/runs/{{ cmp.run_b.id }}/examples/{{ row.id }}">B</a></td>
+      <td>{{ short(row.input, 90) }}{% if row.expected is not none %}<br><span class="muted">expected: {{ short(row.expected, 60) }}</span>{% endif %}</td>
+      <td class="mono">{{ row.a }}</td>
+      <td class="mono">{{ row.b }}</td>
+      {% for n in names %}{% set p = row.scores[n] %}
+        <td class="num">{% if p[0] is none or p[1] is none %}-{% elif p[1] < p[0] %}<span class="bad">{{ "%.2f"|format(p[0]) }} → {{ "%.2f"|format(p[1]) }}</span>{% elif p[1] > p[0] %}<span class="good">{{ "%.2f"|format(p[0]) }} → {{ "%.2f"|format(p[1]) }}</span>{% else %}<span class="muted">{{ "%.2f"|format(p[1]) }}</span>{% endif %}</td>
+      {% endfor %}
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="muted">No changed examples.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

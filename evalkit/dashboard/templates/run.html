@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.id }} · evalkit{% endblock %}
+{% block content %}
+<h1>Run <span class="mono">{{ run.id }}</span> {{ run.name or "" }}</h1>
+<p class="sub">
+  Target <a href="/targets/{{ run.target_name }}">{{ run.target_name }}</a> <span class="mono">{{ run.target_version }}</span> ·
+  dataset {{ run.dataset_name }} <span class="mono">{{ run.dataset_hash[:7] }}</span> ·
+  {{ summary.n }}/{{ run.dataset_size }} examples{% if summary.errors %}, <span class="bad">{{ summary.errors }} errors</span>{% endif %} ·
+  {{ run.created_at[:16].replace("T", " ") }}{% if run.git_sha %} · git <span class="mono">{{ run.git_sha }}</span>{% endif %}
+  {% if run.status != "completed" %}<span class="tag">{{ run.status }}</span>{% endif %}
+</p>
+
+<div class="card">
+<table>
+  <thead><tr><th>Scorer</th><th class="num">Mean</th><th>95% CI</th><th class="num">n scored</th><th></th></tr></thead>
+  <tbody>
+  {% for name in run.scorers %}{% set st = summary.scores[name] %}
+    <tr><td><span class="swatch" style="background: {{ series_var(loop.index0) }}"></span>{{ name }}</td>
+      <td class="num">{{ "%.3f"|format(st.mean) if st.n else "-" }}</td>
+      <td class="mono">{% if st.n %}[{{ "%.3f"|format(st.low) }}, {{ "%.3f"|format(st.high) }}]{% endif %}</td>
+      <td class="num">{{ st.n }}</td>
+      <td>{% if st.n %}{{ ci_bar(st.mean, st.low, st.high, loop.index0, 160) }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Examples</h2>
+<form class="filters" hx-get="/runs/{{ run.id }}" hx-target="#examples" hx-select="#examples" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change">
+  <label>Show
+    <select name="show">
+      <option value="all" {{ 'selected' if show == 'all' }}>All</option>
+      <option value="imperfect" {{ 'selected' if show == 'imperfect' }}>Any score below 1</option>
+      <option value="errors" {{ 'selected' if show == 'errors' }}>Target errors</option>
+    </select>
+  </label>
+  <label>Sort by
+    <select name="sort">
+      <option value="">Dataset order</option>
+      {% for name in run.scorers %}<option value="{{ name }}" {{ 'selected' if sort == name }}>{{ name }} (lowest first)</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<div id="examples">
+<table>
+  <thead><tr><th>Example</th><th>Input</th><th>Output</th>{% for name in run.scorers %}<th class="num">{{ name }}</th>{% endfor %}<th class="num">ms</th></tr></thead>
+  <tbody>
+  {% for r in results %}
+    <tr>
+      <td><a class="mono" href="/runs/{{ run.id }}/examples/{{ r.example_id }}">{{ r.example_id }}</a></td>
+      <td>{{ short(r.input, 70) }}</td>
+      <td class="mono">{% if r.error %}<span class="bad">{{ short(r.error, 60) }}</span>{% else %}{{ short(r.output, 60) }}{% endif %}</td>
+      {% for name in run.scorers %}{% set v = r.score(name) %}
+        <td class="num" title="{{ r.scores[name][1] if name in r.scores }}">{% if v is none %}<span class="muted">-</span>{% elif v < 1 %}<span class="bad">{{ "%.2f"|format(v) }}</span>{% else %}{{ "%.2f"|format(v) }}{% endif %}</td>
+      {% endfor %}
+      <td class="num muted">{{ "%.0f"|format(r.latency_ms or 0) }}{% if r.cached %} (cache){% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="9" class="muted">No examples match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

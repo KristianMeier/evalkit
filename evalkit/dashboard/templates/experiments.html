@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Experiments · evalkit{% endblock %}
+{% block content %}
+<h1>Experiments</h1>
+<p class="sub">An experiment groups runs that are compared with each other.</p>
+<table>
+  <thead><tr><th>Experiment</th><th class="num">Runs</th><th class="num">Targets</th><th>Latest run</th><th>Latest scores (mean [95% CI])</th></tr></thead>
+  <tbody>
+  {% for e in experiments %}{% set l = latest[e.experiment] %}
+    <tr><td><a href="/?experiment={{ e.experiment }}">{{ e.experiment }}</a></td>
+      <td class="num">{{ e.runs }}</td><td class="num">{{ e.targets }}</td>
+      <td>{% if l %}<a class="mono" href="/runs/{{ l[0].id }}">{{ l[0].id }}</a> {{ l[0].name or "" }}<br><span class="muted">{{ e.latest[:16].replace("T", " ") }}</span>{% endif %}</td>
+      <td>{% if l %}{% for name in l[0].scorers %}<div><span class="muted">{{ name }}</span> <span class="mono">{{ fmt_ci(l[1].scores[name]) }}</span></div>{% endfor %}{% endif %}</td></tr>
+  {% else %}
+    <tr><td colspan="5" class="muted">No experiments. Set <span class="mono">experiment:</span> in a config.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

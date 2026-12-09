@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Targets · evalkit{% endblock %}
+{% block content %}
+<h1>Targets</h1>
+<p class="sub">Open a target to see its scores over time.</p>
+<table>
+  <thead><tr><th>Target</th><th>Latest run</th><th>Created</th></tr></thead>
+  <tbody>
+  {% for name, latest in targets %}
+    <tr><td><a href="/targets/{{ name }}">{{ name }}</a></td><td><a class="mono" href="/runs/{{ latest.id }}">{{ latest.id }}</a> {{ latest.name or "" }}</td><td class="muted">{{ latest.created_at[:16].replace("T", " ") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

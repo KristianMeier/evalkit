@@ -192,9 +192,10 @@ class SQLiteStore:
             return self._run_from_row(r)
         raise KeyError(f"No run matches {ref!r}")
 
-    def list_runs(self, *, experiment: str | None = None, target: str | None = None, name: str | None = None, limit: int = 200) -> list[RunRecord]:
+    def list_runs(self, *, experiment: str | None = None, target: str | None = None, name: str | None = None,
+                  status: str | None = None, limit: int = 200) -> list[RunRecord]:
         q, args = "SELECT * FROM runs WHERE 1=1", []
-        for col, val in (("experiment", experiment), ("target_name", target), ("name", name)):
+        for col, val in (("experiment", experiment), ("target_name", target), ("name", name), ("status", status)):
             if val:
                 q += f" AND {col}=?"
                 args.append(val)
@@ -239,6 +240,36 @@ class SQLiteStore:
             if s["example_id"] in results:
                 results[s["example_id"]].scores[s["scorer"]] = (s["value"], s["reason"] or "", _loads(s["details"]) or {})
         return list(results.values())
+
+    def score_values(self, run_ids: list[str]) -> dict[str, dict[str, list[float]]]:
+        """{run_id: {scorer: [values]}} in one query (None values left out)."""
+        out: dict[str, dict[str, list[float]]] = {r: {} for r in run_ids}
+        if not run_ids:
+            return out
+        q = f"SELECT run_id, scorer, value FROM scores WHERE value IS NOT NULL AND run_id IN ({','.join('?' * len(run_ids))})"
+        for r in self.conn.execute(q, run_ids):
+            out[r[0]].setdefault(r[1], []).append(r[2])
+        return out
+
+    def result_counts(self, run_ids: list[str]) -> dict[str, tuple[int, int]]:
+        """{run_id: (n_results, n_errors)}"""
+        out = {r: (0, 0) for r in run_ids}
+        if run_ids:
+            q = f"SELECT run_id, COUNT(*), SUM(error IS NOT NULL) FROM results WHERE run_id IN ({','.join('?' * len(run_ids))}) GROUP BY run_id"
+            for r in self.conn.execute(q, run_ids):
+                out[r[0]] = (r[1], r[2] or 0)
+        return out
+
+    def experiments(self) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT experiment, COUNT(*) AS runs, COUNT(DISTINCT target_name) AS targets, MAX(created_at) AS latest "
+            "FROM runs WHERE experiment IS NOT NULL GROUP BY experiment ORDER BY latest DESC").fetchall()
+        return [dict(r) for r in rows]
+
+    def distinct(self, column: str) -> list[str]:
+        if column not in ("experiment", "target_name", "name", "status", "dataset_name"):
+            raise ValueError(column)
+        return [r[0] for r in self.conn.execute(f"SELECT DISTINCT {column} FROM runs WHERE {column} IS NOT NULL ORDER BY 1")]
 
     # ---- cache ------------------------------------------------------------
     def cache_get(self, key: str) -> tuple[bool, Any]:
