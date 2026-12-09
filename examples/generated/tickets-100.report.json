@@ -1,0 +1,11 @@
+{
+  "mode": "perturb",
+  "requested": 80,
+  "candidates": 91,
+  "accepted": 80,
+  "rejected": {
+    "duplicate of an existing example": 11
+  },
+  "unused": 0,
+  "llm_calls": 0
+}

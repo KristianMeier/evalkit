@@ -119,6 +119,9 @@ def build_parser() -> argparse.ArgumentParser:
     from evalkit.calibration.cli import add_parser as add_calibration_parser
     add_calibration_parser(sub)
 
+    from evalkit.generate.cli import add_parsers as add_generate_parsers
+    add_generate_parsers(sub)
+
     try:
         from evalkit.compare import add_compare_parser
         add_compare_parser(sub)
