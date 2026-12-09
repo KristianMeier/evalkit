@@ -1,0 +1,13 @@
+name: correctness
+criteria: |
+  Does the response answer the question correctly and completely?
+  Compare with the reference answer when one is given. Minor wording differences are fine;
+  missing or wrong facts are not.
+scale: [1, 5]
+reference: optional
+levels:
+  1: Wrong, off-topic or refuses without reason
+  2: Mostly wrong, with a correct fragment
+  3: Partly correct, important parts missing or wrong
+  4: Correct with a minor omission
+  5: Fully correct and complete
