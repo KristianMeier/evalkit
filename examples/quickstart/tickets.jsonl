@@ -1,0 +1,20 @@
+{"id": "t01", "input": "I was charged twice for my subscription this month", "expected": "billing"}
+{"id": "t02", "input": "The app crashes every time I open the settings page", "expected": "bug"}
+{"id": "t03", "input": "How do I reset my password?", "expected": "account"}
+{"id": "t04", "input": "Please add a dark mode to the dashboard", "expected": "feature_request"}
+{"id": "t05", "input": "Can I get a refund for the annual plan?", "expected": "billing"}
+{"id": "t06", "input": "Export to CSV gives an error 500", "expected": "bug"}
+{"id": "t07", "input": "I want to change the email on my account", "expected": "account"}
+{"id": "t08", "input": "It would be great if you supported SSO with Okta", "expected": "feature_request"}
+{"id": "t09", "input": "My invoice shows the wrong VAT number", "expected": "billing"}
+{"id": "t10", "input": "Buttons are not clickable on Safari", "expected": "bug"}
+{"id": "t11", "input": "I cannot sign in after enabling 2FA on my phone", "expected": "account"}
+{"id": "t12", "input": "Could you add an API endpoint for bulk updates?", "expected": "feature_request"}
+{"id": "t13", "input": "Why did my card get declined when upgrading?", "expected": "billing"}
+{"id": "t14", "input": "The page freezes when I upload a large file", "expected": "bug"}
+{"id": "t15", "input": "Please delete my account and all my data", "expected": "account"}
+{"id": "t16", "input": "Is it possible to schedule reports to run weekly? That would help a lot", "expected": "feature_request"}
+{"id": "t17", "input": "What are your office opening hours?", "expected": "other"}
+{"id": "t18", "input": "Do you have a partner programme for agencies? Please add us to the list", "expected": "other"}
+{"id": "t19", "input": "The price went up without notice, I want to cancel", "expected": "billing"}
+{"id": "t20", "input": "Notifications stopped working after the last update", "expected": "bug"}

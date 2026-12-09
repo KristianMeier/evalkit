@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.evalkit/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+site/

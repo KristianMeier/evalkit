@@ -1,0 +1,12 @@
+name: tickets-baseline
+experiment: ticket-classifier
+dataset: tickets.jsonl
+target:
+  type: python
+  function: classifier.py:classify
+  name: ticket-classifier
+scorers:
+  - type: exact
+runner:
+  concurrency: 4
+  max_retries: 2
